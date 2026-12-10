@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "railgame-pro")(type "KiCad")(uri "${KIPRJMOD}/lib/railgame-pro.pretty")(options "")(descr "Footprints KiCad does not ship: TI RWL0009A; ESP32-S3-WROOM-1 with 0.3 mm ground-pad holes; TDK SPM6530 inductor; QFN-16 copies for U6 and U8 with paste clear of their vias"))
+)

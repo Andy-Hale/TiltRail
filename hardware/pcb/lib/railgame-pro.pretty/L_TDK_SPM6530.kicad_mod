@@ -1,0 +1,149 @@
+(footprint "L_TDK_SPM6530"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Inductor, TDK SPM6530, 7.1x6.5x3.0mm, TDK's recommended land pattern; the 3D model is a plain placeholder block (https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_TDK-SPM6530T-1R0M120_C87572.pdf)")
+	(tags "inductor TDK SPM6530 SPM6530T")
+	(property "Reference" "REF**"
+		(at 0 -4.5 0)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "L_TDK_SPM6530"
+		(at 0 4.5 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -3.66 -3.36)
+		(end 3.66 -3.36)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "024f51fa-28c7-49ad-b553-bc30dad078d7")
+	)
+	(fp_line
+		(start -3.66 3.36)
+		(end 3.66 3.36)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "37e34bff-ae3c-4c5b-b085-8680b7ea93b8")
+	)
+	(fp_line
+		(start -3.66 -3.36)
+		(end -3.66 -1.9)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "7c066252-f7c3-44b7-b136-41f42b898058")
+	)
+	(fp_line
+		(start -3.66 3.36)
+		(end -3.66 1.9)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "14ed358f-a02b-4255-8342-40c7c61f0fdc")
+	)
+	(fp_line
+		(start 3.66 -3.36)
+		(end 3.66 -1.9)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "4a87e7ab-d4c6-43fc-9252-1f43403dbf15")
+	)
+	(fp_line
+		(start 3.66 3.36)
+		(end 3.66 1.9)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "afd8f459-20e2-40e4-b7e1-f00efdb9b821")
+	)
+	(fp_rect
+		(start -3.95 -3.5)
+		(end 3.95 3.5)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "406dad01-ad57-4a00-a21a-55f90ba030bf")
+	)
+	(fp_rect
+		(start -3.55 -3.25)
+		(end 3.55 3.25)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "b342d153-37c9-461b-8ace-52acc289e7f2")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "bdc9d31e-68a8-4ea3-8277-6aeffd488a35")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "1" smd roundrect
+		(at -2.775 0)
+		(size 1.85 3.4)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.140449)
+		(uuid "d500d8ad-3546-4f05-9573-14f8cec73de5")
+	)
+	(pad "2" smd roundrect
+		(at 2.775 0)
+		(size 1.85 3.4)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.140449)
+		(uuid "feb17b39-ab28-47c1-9055-caf483087845")
+	)
+	(embedded_fonts no)
+	(model "${KIPRJMOD}/lib/railgame-pro.3dshapes/L_TDK_SPM6530_placeholder.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)

@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "railgame-pro")(type "KiCad")(uri "${KIPRJMOD}/lib/railgame-pro.kicad_sym")(options "")(descr "Parts KiCad does not ship: the TPS61236P"))
+)
