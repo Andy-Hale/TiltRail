@@ -38,8 +38,7 @@ USB-C ──► bq24073 IN
   it can sleep and wake on its own.
 - **5 V exists only while firmware holds `IO5` HIGH.** In sleep the boost is
   off, and everything on the 5 V side — both strips, the amp, the buzzer, the
-  level shifters — draws nothing. This replaced a separate seven-part LED power
-  switch.
+  level shifters — draws nothing.
 - **`R38` holds the boost off** at power-up and through deep sleep, when the
   S3's pins float.
 - **One 3.3 V source, so USB can go in any time.** Charging and programming both
@@ -64,10 +63,8 @@ bench rig has always been wired this way.
 At the brightness cap the cell supplies up to ~4.8 A (at a low cell) and the
 boost delivers ~3 A at 5 V. Three things are sized for that:
 
-- **`J7` is an XT30**, the same plug already fitted to the KeepPower 21700 for
-  the bench, so the cell moves between bench and board unchanged. Male half on
-  the board, recessed female on the cell. It replaced a JST-PH, which is rated
-  2 A. In KiCad's footprint **pad 2 is +**, matching the silkscreen.
+- **`J7` is an XT30**, rated for the ~4.8 A the cell can supply (a JST-PH
+  is rated 2 A). Male half on the board, recessed female on the cell. In KiCad's footprint **pad 2 is +**, matching the silkscreen.
 - **The boost's switch node, `BOOST_SW`, carries the inductor current** — about
   6 A on average and 7 A at the peak, from a flat cell at the brightness cap.
   Keep it a short, wide patch of copper between `L1` and `U5` pin 2, not a track.
@@ -109,7 +106,7 @@ boost delivers ~3 A at 5 V. Three things are sized for that:
 | Whenever audio is silent | `IO18` LOW | The amp draws 2.75 mA enabled and silent, 0.6 µA shut down |
 | Going to sleep | Blank the strips and set `IO18` LOW, then `IO5` LOW, then arm the IMU wake on `IO8` | In deep sleep the pins float and the pull resistors hold everything off on their own: `R38` the boost, `R37` the sensor, `R35`/`R36` the data lines, the amp's internal pulldown its `SD_MODE` (`R40` hangs from +5V, which is off) |
 | `IO9` blinking at ~2 Hz | Charger fault — usually the safety timer | Unplugging USB clears it |
-| Beeping (`IO7`) | Drive the buzzer at about **2.7 kHz**, 50 % duty | `LS1` (KLJ-8530-5027, since 1 Nov) is loudest near 2.73 kHz; the old CMT-8504 peaked at 4 kHz, where the new one is quieter |
+| Beeping (`IO7`) | Drive the buzzer at about **2.7 kHz**, 50 % duty | `LS1` (KLJ-8530-5027) is loudest near 2.73 kHz and much quieter elsewhere |
 | Calibrating (ball at each end) | Check top ≤ 2.8 V, bottom ≥ 0.15 V, top − bottom ≥ half the supply; if not, show the fix on the OLED | Catches a rail the R8/R9 jumpers aren't set for. On the factory setting, with the ball parked at the bottom end, rail ≈ 480 Ω × (top − bottom) ÷ bottom, which names the right row of the jumper table |
 
 ## The LED strips
@@ -127,10 +124,10 @@ bench build:
 Adafruit are explicit that the damping resistor belongs at the pixel end of the
 wire, not the driver end, which is why it is not on the board.
 
-**Strips used (16 Nov 2026): WS2812E.** Worldsemi's WS2812E is the same 5050
+**Strips used: WS2812E.** Worldsemi's WS2812E is the same 5050
 pixel as the WS2812B: the same pins, the same 3.7–5.3 V supply and the same data
-timing (datasheet). They were checked on this board on 16 Nov 2026, so
-nothing on the board or in the firmware changes. They are bought as SEZO
+timing (datasheet). They have been tested on this board and need
+no change to the board or the firmware. They are bought as SEZO
 "WS2812B ECO" reels (the chip is the WS2812E): 1 m, 144 LEDs per metre, IP30
 (bare, 12 mm wide), cut into three 43-LED strips per reel. The WS2812E datasheet
 gives no rated LED current (its brightness figures are at 16 mA per colour), so
@@ -233,10 +230,6 @@ them on the built board.
 | Ball wake, ULP pulses the sensor 1 ms in 200 | **~0.12 mA** | 4.9 years | 2.0 years |
 | **IMU wake, sensor switched off — the design** | **~0.12 mA** | 4.9 years | 2.0 years |
 
-For comparison, the previous arrangement — 3.3 V made from the boost's output,
-so the boost could never switch off — managed ~0.22 mA at best, 1.5 years with
-self-discharge.
-
 The wake *method* barely matters. Switching the sensor off is what matters, and
 once it is, a Li-ion cell's own self-discharge (~2.5 %/month, roughly 170 µA
 equivalent) is a bigger drain than the whole circuit.
@@ -255,36 +248,36 @@ sleep 7, boost shut down under 1.
 
 ## The buzzer
 
-`LS1` is a **KELIKING KLJ-8530-5027** (LCSC C556938, since 1 Nov 2026): a passive magnetic
-buzzer, deliberately quieter than the CMT-8504-100 it replaced.
+`LS1` is a **KELIKING KLJ-8530-5027** (LCSC C556938): a passive magnetic
+buzzer, chosen because it is fairly quiet.
 
-| | KLJ-8530-5027 | CMT-8504-100 (before) |
-|---|---|---|
-| Rated voltage | 5 V (4.5–6.5 V) | 5 V |
-| Coil | 31 Ω | 15 Ω |
-| Current | 100 mA mean at most | 150 mA |
-| Sound | 85 dBA minimum at 10 cm | 100 dB at 10 cm |
-| Loudest at | ~2.73 kHz | 4 kHz |
-| Size | 8.5 × 8.5 × 3.0 mm | 8.5 × 8.5 × 4.0 mm |
-| Sound port | a slot on one side face, ~2.2 mm up | on top, at the centre |
+| | KLJ-8530-5027 |
+|---|---|
+| Rated voltage | 5 V (4.5–6.5 V) |
+| Coil | 31 Ω |
+| Current | 100 mA mean at most |
+| Sound | 85 dBA minimum at 10 cm |
+| Loudest at | ~2.73 kHz |
+| Size | 8.5 × 8.5 × 3.0 mm |
+| Sound port | a slot on one side face, ~2.2 mm up |
 
-It keeps the CMT-8504's footprint: its four corner terminals (+, −, a dummy and a strip on its
+It uses KiCad's CMT-8504 footprint: its four corner terminals (+, −, a dummy and a strip on its
 cut corner) land on the four pads, + on pad 1 by the "+" mark, as the maker's own land pattern
 has them. Its underside also has four small metal tabs at the middle of two edges, which the
 maker's land pattern gives no pads; here two of them sit over tented ground vias, under solder
-mask. `Q1`, `R16`, `R17` and `D3` drive it as before.
+mask. `Q1`, `R16`, `R17` and `D3` drive it.
 
 **Where the sound comes out.** The datasheet doesn't settle which side face has the port. Read
 as a first-angle drawing, it's the face shared by the cut corner and +, which here faces edge A
 (3.45 mm from the board edge). The triangle mark on its top and the photos suggest the face
 looking toward the tail end, at the `J4` header 4.5 mm away. The housing drawing marks both;
-check a sample before cutting a hole. The circle at `LS1`'s centre on the drawing is the
-footprint's mark for the old part's top port, not a port.
+check a sample before cutting a hole. The circle at `LS1`'s centre on the drawing comes
+from the footprint; it is not a port.
 
 ## The maker socket (J6)
 
 `J6` is a **female 2 × 4 socket** at 2.54 mm pitch, **8.5 mm tall** (Hong Cheng
-HC-PM254-8.5H-2x4PZ-02A, LCSC C22373909, since 1 Nov 2026; it was a male header). Makers plug in
+HC-PM254-8.5H-2x4PZ-02A, LCSC C22373909). Makers plug in
 **male jumper wires** (Dupont-style), so there are no bare pins to short. The silkscreen labels
 each pin:
 
@@ -321,8 +314,7 @@ each pin:
 ## Charger configuration
 
 The bench uses Adafruit's 4755 breakout, which is a TI bq24074 chip on a small
-board. This PCB uses its sibling, the **bq24073** (`U6`, BQ24073RGTR, since 1 Nov 2026: the
-bq24074 ran out at JLCPCB). TI's one datasheet covers both, so it is the authority — with
+board. This PCB uses its sibling, the **bq24073** (`U6`, BQ24073RGTR). TI's one datasheet covers both, so it is the authority — with
 Adafruit's board as the proven reference for how to set it up. The two chips differ in only
 two ways here: pin 15 is `TD` instead of `ITERM` (below), and the input over-voltage cut-off is
 6.6 V instead of 10.5 V, which makes no difference on this board's 5 V-only USB-C input. Every
@@ -333,7 +325,7 @@ on both.
 |---|---|---|
 | `EN1`/`EN2` | low / high | ILIM-resistor mode — Adafruit's default too |
 | `EN2` source | tied to `OUT` | `OUT` never exceeds 4.4 V; `IN` sees whatever a faulty charger puts on the cable |
-| `ILIM` | 1.2 kΩ → ~1.29 A (1.25–1.43 A over TI's spread) | A Basic part, safely above TI's 1.1 kΩ minimum even at −1 % (1.1 kΩ until 1 Nov; Adafruit uses 1 kΩ, just under the minimum). Leaves ~0.3 A for the 3.3 V side at full charge; when the system needs more, the charger turns the charge current down, not the system |
+| `ILIM` | 1.2 kΩ → ~1.29 A (1.25–1.43 A over TI's spread) | A Basic part, safely above TI's 1.1 kΩ minimum even at −1 % (Adafruit uses 1 kΩ, just under the minimum). Leaves ~0.3 A for the 3.3 V side at full charge; when the system needs more, the charger turns the charge current down, not the system |
 | `ISET` | 910 Ω → ~0.98 A | 0.2C into the 5000 mAh cell |
 | `TD` (pin 15) | to GND | Termination on: charging stops at 10 % of the charge current, as `ITERM` open did on the bq24074. TI: never leave `TD` unconnected. On the board, a short stub joins it to the centre ground pad |
 | `TS` | 10 kΩ to GND | TI's specified substitute for a thermistor |
@@ -355,8 +347,7 @@ from a USB-C wall charger rated 1.5 A or more; a computer port may shut off.
 ground, which turns the safety timers off, and fits 10 kΩ on `ITERM`, which ends charging
 at about a third of the charge current instead of a tenth. Both stay as they are: the timer
 only matters after ~9 h of charging, and the earlier cut-off leaves the cell a percent or
-two short of full. The bench is being changed to set its charge current with ~910 Ω on
-`ISET`, to match `R22`.
+two short of full.
 
 ## The boost converter
 
@@ -368,11 +359,11 @@ materials:
 
 | Part | Value | Why |
 |---|---|---|
-| `L1` | 1 µH, TDK SPM6530T-1R0M120 | TI require 0.7–1.3 µH effective. 14.1 A saturation, 7.81 mΩ, against a ~6.9 A worst-case peak. Replaced the EVM's Coilcraft XAL7030-102 on 31 Oct ($0.22 against $11.94 at JLCPCB) |
+| `L1` | 1 µH, TDK SPM6530T-1R0M120 | TI require 0.7–1.3 µH effective. 14.1 A saturation, 7.81 mΩ, against a ~6.9 A worst-case peak. Used instead of the EVM's Coilcraft XAL7030-102 for cost ($0.22 against $11.94 at JLCPCB) |
 | `C24`, `C25` | 2 × 22 µF 10 V X5R 0805 | Input; TI ask for at least 4.7 µF *effective*, and X5R loses about half at 4 V |
 | `C29` | 220 µF 6.3 V | Input bulk — the cell is on a harness; the EVM carries a 150 µF tantalum for the same reason |
 | `C26`–`C28` | 3 × 22 µF 10 V X5R 0805 | Output, exactly as on the EVM: TI need 20 µF effective at 5 V; these give ~30 µF |
-| `R26`/`R27` | 100 kΩ / 33 kΩ | Feedback: 1.244 V × (1 + 100k/33k) = **5.01 V** in normal (PWM) running, 4.83–5.20 V worst case. At light load the boost switches to PFM, where TI give a slightly higher 1.256 V feedback level: about 5.06 V typical, roughly 4.97–5.25 V. All under the 5.6 V over-voltage trip and the WS2812B's 5.3 V maximum. Basic parts, since 1 Nov (the EVM's 1 MΩ / 332 kΩ before). ~38 µA through the divider while the boost runs, well over TI's rule of 100 × the FB pin's leakage; nothing in sleep, when 5 V is off. A feed-forward capacitor across `R26`, if one is ever added, should be ~100 pF, not TI's 10 pF, which assumes 1 MΩ |
+| `R26`/`R27` | 100 kΩ / 33 kΩ | Feedback: 1.244 V × (1 + 100k/33k) = **5.01 V** in normal (PWM) running, 4.83–5.20 V worst case. At light load the boost switches to PFM, where TI give a slightly higher 1.256 V feedback level: about 5.06 V typical, roughly 4.97–5.25 V. All under the 5.6 V over-voltage trip and the WS2812B's 5.3 V maximum. Basic parts (the EVM uses 1 MΩ / 332 kΩ). ~38 µA through the divider while the boost runs, well over TI's rule of 100 × the FB pin's leakage; nothing in sleep, when 5 V is off. A feed-forward capacitor across `R26`, if one is ever added, should be ~100 pF, not TI's 10 pF, which assumes 1 MΩ |
 | `R28` + `C23` | 33 kΩ + 10 nF | Output-current limit ≈ 124 kΩ·A ÷ 33 kΩ = **~3.8 A** (3.2–4.3 A over tolerance) |
 | `R38` | 100 kΩ, EN to GND | TI: EN must never float. Holds the boost off at boot and in sleep |
 | — | INACT (pin 8) to GND | The load-status output isn't used; TI allow tying it to ground |
@@ -401,7 +392,7 @@ at the FB and CC pins, away from it. Return AGND (pin 5) and the divider and
 current-limit grounds to PGND at one point near the chip, over a ground plane
 stitched with vias.
 
-**Sourcing.** LCSC carries the TPS61236PRWLR as C130295, an extended part. A
-stock listing checked on 26 Oct showed none at LCSC but stock at Mouser and
-HQonline, so check before ordering — JLCPCB can also source it through its
+**Sourcing.** LCSC carries the TPS61236PRWLR as C130295, an extended part. Stock
+varies (in late 2026 LCSC sometimes had none while Mouser and HQonline did),
+so check before ordering — JLCPCB can also source it through its
 global parts service.

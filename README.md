@@ -1,23 +1,25 @@
 # TiltRail
 
-It is a handheld electronic balance game. A steel ball rolls on two 3D-printed rails that sense its position. LEDs beside the rails and a small screen turn that into games. You play by holding the handle at each end and tilting the system to roll the ball.
+TiltRail is a handheld electronic balance game. A steel ball rolls on two 3D-printed rails that sense its position. LEDs beside the rails and a small screen turn that into games. You hold a handle at each end and tilt the game to roll the ball.
 
 ![A TiltRail G2 with its steel ball](docs/images/tiltrail-g2.jpg)
 
-**Status:** The G2 (buzzer version of TiltRail) hardware is complete and is fun to play, but the buzzer audio is a bit unpleasant. The E2 (speaker version of TiltRail) prototype is being developed and built. TiltRail OS v9.0.0 was recently developed to support both versions. My goal is to finish E2 hardware development soon, so that I can produce several E2 as holiday gifts.
+**Status:** The G2 (the buzzer version) is finished and fun to play. Its buzzer sound is a bit harsh, so I'm now building the E2, which adds a speaker. TiltRail OS v9.0.0 already supports both. I hope to finish the E2 soon and build several as holiday gifts. The E2's files will be added when it is final.
 
 ## What makes TiltRail special?
-There is no camera or row of sensors to judge the ball's position, the 3D printed rails ARE the sensor. 
+
+There's no camera and no row of sensors watching the ball: the 3D-printed rails *are* the sensor. They're printed in conductive plastic, and the steel ball connects them like the wiper in a volume knob, so the voltage on one rail tells exactly where the ball is. The method is published in [Ball-Sweep Rails](https://github.com/Andy-Hale/ball-sweep-rails).
 
 ## Games
-- Lumen Chase: Move the ball to an illuminated section of track and dwell within it to earn points. Sections get smaller and worth more points as the timer ticks away!
-- Lava: Keep the ball away from the lava! The track lights up red/orange in molten areas, and stays green or unlit in safe areas.
-- Music: Each section of the track plays a note. Move the ball to the illuminated notes at the right time to play a song.
-- Summit Putt: Move the ball to a graceful stop in the middle of an illuminated section of rail. Passing the center incurs strokes, so this game is about smooth control instead of speed!
-- Recall: Sections of the rail illuminate in order. Move the ball to the same locations, in the same order, without guidance. Each round, one additional section is added to the sequence.
-- Tracer: Record a ball movement pattern, pass the TiltRail rig to your buddy, and the LED's play back your recording. Can your buddy match it? Score based on quality of tracing!
-- Quick Draw: Hold the rail absolutely still, as soon as one side lights up, get the ball there as fast as possible!
-- Rainbow Play: It's all about vibes and colors! There's no goal or scoring, just roll the ball for a light and sound show.
+
+- **Lumen Chase** (1 player): Roll the ball into the lit section and hold it there for a second to score. Sections get smaller and worth more points as the 70-second clock runs down!
+- **Lava** (1 player): Keep the ball off the lava! Red and orange sections are molten; the dark ground is safe. The ground keeps shifting, and every 20 seconds a new wave makes it harder.
+- **Music** (1 player): Each lit section of the rail is a note. Roll to the bright note to play the song. Six traditional songs and three ways to play: Play Along, Echo and Rhythm.
+- **Summit Putt** (1 player): Stop the ball on the green. Every time the ball rolls onto the green counts as a stroke, so rolling past it costs you. Nine holes: smooth control beats speed!
+- **Recall** (1 player): Four colored pads light up in a sequence, each with its own note. Roll the ball into them in the same order. Each round adds one step, and the first mistake ends the game.
+- **Tracer** (2 players): Roll a 20-second path, then pass TiltRail to your buddy, who follows it as the LEDs replay it. Play as a team or against each other.
+- **Quick Draw** (2 players): Hold the ball still on the center light. As soon as a light appears on one side, race the ball to it. Take turns; the fastest total over five rounds wins.
+- **Rainbow Play**: No goal and no score. Just roll the ball for a light and sound show.
 
 ## What is here
 
@@ -28,7 +30,16 @@ There is no camera or row of sensors to judge the ball's position, the 3D printe
 | [`hardware/pcb/`](hardware/pcb) | The control board: KiCad project, Gerbers and ordering guide |
 | [`docs/`](docs) | The G2 assembly guide |
 
-The E2 (speaker version of TiltRail) hardware is still in development. Its files will be added when it is final.
+## Before you build
+
+A G2 is a big project. Check these first:
+
+- **A large printer that prints two materials at once.** The rail module is one print: conductive PLA rails inside an HTPLA body, on a bed of about 300 × 280 mm. Most hobby printers are 256 mm or smaller. The other parts fit on about 250 × 250 mm.
+- **A battery spot welder.** The 21700 battery pack is welded, so no soldering iron ever touches the cell.
+- **A board order.** JLCPCB makes and assembles the board. Five boards cost about $220–250 in total (November 2026), so about $45–50 each. Share an order with friends or your makerspace.
+- **Time.** About 38 hours of printing plus the handles, and about 9 hours of hands-on work spread over at least two days, for glue to cure.
+- **Skills.** Soldering small wires, pressing in heat-set inserts, crimping JST connectors and spot welding.
+- **Battery care.** Build the pack on a non-flammable surface, and never charge a damaged or swollen cell.
 
 ## Build a G2
 
@@ -50,13 +61,9 @@ Open `firmware/TiltRailOS/TiltRailOS.ino` in the Arduino IDE. Keep the `src` fol
 
 A new device asks you to calibrate the rails the first time it starts.
 
-## How the sensing works
-
-The rails are printed in conductive plastic, and the ball joins them like the wiper of a volume knob. The method is published in [Ball-Sweep Rails](https://github.com/Andy-Hale/ball-sweep-rails).
-
 ## Cleaning
 
-If the ball or rails get dirty (especially finger oils or dust), the ball detection accuracy becomes poor. The ball and rails must be cleaned with alcohol periodically. TiltRail OS includes a Tool that can detect dirty rails and prompt the user to clean them.
+Finger oils and dust on the ball or rails make the position readings less accurate. Wipe the ball and rails with isopropyl alcohol now and then. **Settings > Tools > Rail Check** tests the rails and tells you when they need wiping.
 
 ## How it got here
 
@@ -72,7 +79,7 @@ If the ball or rails get dirty (especially finger oils or dust), the ball detect
 
 ## License
 
-| Content | Licence | File |
+| Content | License | File |
 |---|---|---|
 | Firmware and other code (`firmware/`) | MIT | [LICENSE](LICENSE) |
 | Hardware: printed parts, CAD, circuit board (`hardware/`) | CERN Open Hardware Licence v2, Permissive (CERN-OHL-P-2.0) | [LICENSE-HARDWARE](LICENSE-HARDWARE) |

@@ -9,14 +9,14 @@ Tools are listed on the first page of the [assembly guide](https://andy-hale.git
 
 | Part | Qty | File | Note | g each | h each |
 |---|---|---|---|---|---|
-| Front wing | 1 | `G2_front_wing.stl` | Rev B3. No supports. Takes 12 M3 inserts | 43.4 | 3.4 |
-| Rear wing | 1 | `G2_rear_wing.stl` | Rev B4, with the OLED pod. No supports. Takes 12 M3 inserts | 53.3 | 4.1 |
+| Front wing | 1 | `G2_front_wing.stl` | No supports. Takes 12 M3 inserts | 43.4 | 3.4 |
+| Rear wing | 1 | `G2_rear_wing.stl` | With the OLED pod. No supports. Takes 12 M3 inserts | 53.3 | 4.1 |
 | OLED bezel | 1 | `G2_OLED_bezel.stl` | Front face down, no supports. Takes 4 M2 inserts | 4 | 0.6 |
 | End block, head (-X) | 1 | `G2_end_block_head_-X.stl` | Tree supports; support blocker on the tee-nut recess | 46.4 | 3.6 |
 | End block, tail (+X) | 1 | `G2_end_block_tail_+X.stl` | Tree supports; support blocker on the tee-nut recess | 46.4 | 3.6 |
 | Rail module (body + rails) | 1 | `RailModule_revE4_45_body_HTPLA.stl`<br>`RailModule_revE4_45_rails_CONDUCTIVE.stl` | Two materials in one print. 26.5 or 55.5 degree modules also fit | 118 | 11.3 |
-| Belly ring | 1 | `G2_belly_ring.stl` | Rev B5. No supports. Takes 9 M3 inserts; holds the board | 37.6 | 3.3 |
-| Belly tray | 1 | `G2_belly_tray.stl` | Rev B5. Floor down, no supports | 52.6 | 4.5 |
+| Belly ring | 1 | `G2_belly_ring.stl` | No supports. Takes 9 M3 inserts; holds the board | 37.6 | 3.3 |
+| Belly tray | 1 | `G2_belly_tray.stl` | Floor down, no supports | 52.6 | 4.5 |
 | Keel unit, head (-X) | 1 | `G2_keel_unit_head_-X.stl` | No supports | 20.2 | 1.7 |
 | Keel unit, tail (+X) | 1 | `G2_keel_unit_tail_+X.stl` | No supports | 20.7 | 1.8 |
 

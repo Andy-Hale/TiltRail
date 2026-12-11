@@ -23,8 +23,8 @@ Printed on a Bambu H2D with 0.4 mm nozzles. The wings need a bed of about 250 ×
 - **Supports:** off, except for the end blocks and the rail module.
 - **End blocks:** tree supports from the plate. Put a Ø22 mm support blocker over the tee-nut recess.
 - **Handles:** see [`print/handles`](print/handles).
-- **OLED bezel:** 
-- **Belly ring and tray:** 
+- **OLED bezel:** front face down, no supports.
+- **Belly ring and tray:** no supports. Print the ring split face down and the tray floor down.
 
 ### Rail module (two materials in one print)
 
