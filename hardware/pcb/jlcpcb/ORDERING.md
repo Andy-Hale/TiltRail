@@ -1,7 +1,7 @@
 # Ordering the TiltRail board from JLCPCB (REV 0.0)
 
 Everything JLCPCB needs is in this folder. You place the order at
-<https://cart.jlcpcb.com/quote>. Options and prices are as they were on 1 Nov 2026.
+<https://cart.jlcpcb.com/quote>. Options and prices are from November 2026.
 
 | File | What it is | Where it goes |
 |---|---|---|
@@ -35,15 +35,15 @@ Upload the zip. JLCPCB reads 2 layers and 110 × 45 mm from it. Set or check:
 | Via Plating Method | Not Specified (the default) | |
 | **Min via hole size/diameter** | **0.3mm/(0.4/0.45mm)** (the default; don't change it) | Every hole on the board is 0.3 mm or larger |
 | Board outline tolerance | ±0.2 mm (Regular) | |
-| **Confirm production file** | **Yes** ($1.05 on 1 Nov) | JLCPCB emails you the files as they'll build them, including any edge rails they want to add, and waits for your OK. Worth it on a first order with parts over every edge: you see any rails they add before anything is made |
-| **Mark on PCB** | **Remove Mark** (the default) | Free. JLCPCB stopped printing order numbers in May 2026 and adds no mark by default; the other choice is a 2D barcode. The board no longer carries the `JLCJLCJLCJLC` placeholder, which JLCPCB now asks customers not to use |
+| **Confirm production file** | **Yes** (about $1) | JLCPCB emails you the files as they'll build them, including any edge rails they want to add, and waits for your OK. Worth it on a first order with parts over every edge: you see any rails they add before anything is made |
+| **Mark on PCB** | **Remove Mark** (the default) | Free. JLCPCB stopped printing order numbers in May 2026 and adds no mark by default; the other choice is a 2D barcode. |
 | Electrical test | Flying Probe Fully Test (the default) | |
 | Humidity Indicator Card | No (the default) | |
 | Gold fingers, castellated holes, edge plating, blind slots, UL marking | No | |
 
-On 31 Oct this came to **$23.60** for 5 boards with a 2-day build, plus $1.05 for confirming the
+In November 2026 this came to **$23.60** for 5 boards with a 2-day build, plus $1.05 for confirming the
 production file: **about $24.65**. The rounded corners and plated holes cost nothing extra, and
-nor do Remove Mark and the tooling holes (checked on the quote page, 1 Nov).
+nor do Remove Mark and the tooling holes.
 JLCPCB's Gerber viewer then shows the board; it should look like `../exports/railgame-pro_top.png`
 and `_bottom.png`.
 
@@ -97,8 +97,8 @@ Click Next, upload the BOM and CPL files, then **Process BOM & CPL**.
   by hand, for about $6 in joint and labour fees. In an older forum reply, JLCPCB support said
   the $3.07 Extended fee also applies to hand-soldered parts, so they may add up to 6 × $3.07
   more: **budget $49–68 for loading fees** (16 surface-mount types, plus up to 6 connector types).
-- **Stock of `U6`, the BQ24073RGTR charger (C15220).** On 1 Nov JLCPCB had 26,449, at $0.88
-  each. It replaced the BQ24074RGTT (C2861252), which had run out; no pre-order is needed. If the
+- **Stock of `U6`, the BQ24073RGTR charger (C15220).** In November 2026 JLCPCB had over
+  26,000, at $0.88 each, so no pre-order was needed. If the
   page shows fewer than you need, either:
   - buy the shortfall in advance through JLCPCB's parts pre-order or global sourcing (the page
     offers it, or use "Parts Manager → Order parts"), then come back to the order; or
@@ -131,13 +131,27 @@ these yourself:
 - **The side-entry connectors `J2`, `J3`, `J10`, `J11` and the XT30 `J7`**: each one's opening
   faces the nearest board edge.
 
-## 5. What it should cost (31 Oct and 1 Nov prices, 5 boards)
+## 5. What it should cost
+
+Cost per board, delivered to Oregon, as worked out for an order of 10 in November 2026:
+
+| Boards | Each | Total |
+|---|---|---|
+| 2 | $153 | $307 |
+| 5 | $78 | $391 |
+| 10 | $53 | $527 |
+| 20 | $39 | $778 |
+| 30 | $34 | $1,006 |
+| 100 | $24 | $2,401 |
+| 1,000 | $18 | $17,880 |
+
+Where the money goes on an order of 5. These figures leave out import duty and tax:
 
 | | |
 |---|---|
 | Bare boards (green, ENIG), with "Confirm production file" | about $24.65 |
-| Assembly fees (Economic): setup, stencil, Extended-part loading, hand soldering, X-ray, joints | about $85–103 (two fewer Extended types since 1 Nov; the high end if the 6 hand-soldered connector types also pay the $3.07 loading fee, section 3) |
-| Parts | about $17 a board, so about $85, a little more for JLCPCB's spares and minimum quantities (the BQ24073 and the new buzzer cost about $4.50 less per board than the parts they replaced; the capped J12 adds about $0.10) |
+| Assembly fees (Economic): setup, stencil, Extended-part loading, hand soldering, X-ray, joints | about $85–103 (the high end if the 6 hand-soldered connector types also pay the $3.07 loading fee, section 3) |
+| Parts | about $17 a board, so about $85, a little more for JLCPCB's spares and minimum quantities |
 | Shipping | about $25–35, plus any import duty shown at checkout |
 
 ## 6. Questions JLCPCB may email you, and the answers

@@ -9,14 +9,14 @@ Tools are listed on the first page of the [assembly guide](https://andy-hale.git
 
 | Part | Qty | File | Note | g each | h each |
 |---|---|---|---|---|---|
-| Front wing | 1 | `G2_front_wing.stl` | Rev B3. No supports. Takes 12 M3 inserts | 43.4 | 3.4 |
-| Rear wing | 1 | `G2_rear_wing.stl` | Rev B4, with the OLED pod. No supports. Takes 12 M3 inserts | 53.3 | 4.1 |
+| Front wing | 1 | `G2_front_wing.stl` | No supports. Takes 12 M3 inserts | 43.4 | 3.4 |
+| Rear wing | 1 | `G2_rear_wing.stl` | With the OLED pod. No supports. Takes 12 M3 inserts | 53.3 | 4.1 |
 | OLED bezel | 1 | `G2_OLED_bezel.stl` | Front face down, no supports. Takes 4 M2 inserts | 4 | 0.6 |
 | End block, head (-X) | 1 | `G2_end_block_head_-X.stl` | Tree supports; support blocker on the tee-nut recess | 46.4 | 3.6 |
 | End block, tail (+X) | 1 | `G2_end_block_tail_+X.stl` | Tree supports; support blocker on the tee-nut recess | 46.4 | 3.6 |
 | Rail module (body + rails) | 1 | `RailModule_revE4_45_body_HTPLA.stl`<br>`RailModule_revE4_45_rails_CONDUCTIVE.stl` | Two materials in one print. 26.5 or 55.5 degree modules also fit | 118 | 11.3 |
-| Belly ring | 1 | `G2_belly_ring.stl` | Rev B5. No supports. Takes 9 M3 inserts; holds the board | 37.6 | 3.3 |
-| Belly tray | 1 | `G2_belly_tray.stl` | Rev B5. Floor down, no supports | 52.6 | 4.5 |
+| Belly ring | 1 | `G2_belly_ring.stl` | No supports. Takes 9 M3 inserts; holds the board | 37.6 | 3.3 |
+| Belly tray | 1 | `G2_belly_tray.stl` | Floor down, no supports | 52.6 | 4.5 |
 | Keel unit, head (-X) | 1 | `G2_keel_unit_head_-X.stl` | No supports | 20.2 | 1.7 |
 | Keel unit, tail (+X) | 1 | `G2_keel_unit_tail_+X.stl` | No supports | 20.7 | 1.8 |
 
@@ -77,6 +77,15 @@ Tools are listed on the first page of the [assembly guide](https://andy-hale.git
 | Solid paper end cap, 21700, self-adhesive | 2 | Barley or fish paper, no hole | One on each end, under the heat-shrink | [Amazon: QRITY 21700 (the solid ones in the same pack)](https://www.amazon.com/dp/B0GTV2NSWC) |
 | Kapton tape | 1 roll |  | Two layers under the board, and to tape it down | [Amazon: UistMek polyimide tape, 1/2 in x 108 ft, 2 rolls](https://www.amazon.com/dp/B0G53HBWSY) |
 | PVC heat-shrink, 40 mm flat | 80 mm | MECCANIXITY | Not a ready-cut 35 mm wrap | [Amazon: MECCANIXITY 25 mm dia (40 mm flat), 2.5 m](https://www.amazon.com/dp/B0GKPQ4YDB) |
+
+## Battery pack, no-welder option
+
+Instead of every battery pack part above. How to fit the plug: [No spot welder?](README.md#no-spot-welder)
+
+| Part | Qty | Spec or file | Note | Where to get it |
+|---|---|---|---|---|
+| KeepPower P2150R 1S1P custom-wired pack, 21700 | 1 | 5,000 mAh, protected, 15 A; 74.5 x 21.6 mm; wires attached | Solder on the XT30 one wire at a time | [Illumn](https://www.illumn.com/21700-keeppower-p2150r-custom-wired-5000mah-high-discharge-protected-battery-pack.html) |
+| XT30U female connector | 1 | The female half; the board has the male | Thin heat-shrink on each joint | [Amazon: MADCATZ XT30U, 5 pairs](https://www.amazon.com/dp/B0DB5DPDB8) |
 
 ## Lead parts
 
