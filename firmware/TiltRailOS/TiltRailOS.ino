@@ -1,17 +1,17 @@
 // ============================================================================
-// TILTRAIL OS v9.0.0 — the rail is the input, the OLED is the context,
+// TILTRAIL OS v9.0.1 — the rail is the input, the OLED is the context,
 // the LEDs guide the hand. The operating system of TiltRail, a handheld electronic
 // balance game system: a real ball on sensing rails, with light and sound.
 // (The OS was called LumenOS up to v8.0.0. The game Lumen Chase keeps its name.)
 //
 // github.com/Andy-Hale/TiltRail   (the sensing method: github.com/Andy-Hale/ball-sweep-rails)
 //
-// MENUS (v9.0.0)
+// MENUS (v9.0.1)
 //   Main      Games · Rainbow Play · Settings · About
 //   Games     Lumen Chase · Lava · Music · Summit Putt · Recall (1 player)
 //             Tracer · Quick Draw (2 players, pass the rig)
 //   Settings  Brightness · Volume · Tools · Device Name · Rear Strip · Online
-//   Online    WiFi Setup · Check Update
+//   Online    WiFi Setup · WiFi Status · Check Update
 //   Tools     Calibrate · Rail Check · Contact Meter · Undo Calibrate · Reset Scores
 //
 // UNIVERSAL GESTURES
@@ -41,6 +41,16 @@
 //   still works), PSRAM "OPI PSRAM". First flash over the native USB port.
 // LIBRARIES: U8g2 only. The strips use the ESP-IDF RMT driver built into the core
 // (v7.5.2; no NeoPixel library).
+//
+// v9.0.1 WIFI SETUP ON A PHONE, WIFI STATUS (10 Dec 2026) - from the first online test of a G2:
+//   - The WiFi Setup web page is made for a phone: it fits the screen's width and its
+//     text is about six times the size it had. The page did not say how wide it was, so
+//     a phone drew it as a shrunken desktop page. It also stops the phone from changing
+//     the network name's capital letters, and it can show the password
+//   - Settings > Online > WiFi Status: the saved network, whether the device is connected
+//     and how strong the signal is, its address, and whether the internet answers right
+//     now (one request to github.com, the only site TiltRail OS talks to). The strips
+//     show the signal as a bar
 //
 // v9.0.0 SPEAKER SOUND, RECALL, CHARGING, REAR STRIP, SIGNED UPDATES (8 Dec 2026):
 //   - SOUND on a speaker build (E2, bench) is new: interface sounds from samples (the
@@ -239,7 +249,7 @@
 #endif
 
 const char* OS_NAME    = "TiltRail OS";   // v8.0.1: shown at boot, on the main menu and in About
-#define FW_NUMBER "v9.0.0"
+#define FW_NUMBER "v9.0.1"
 // A handheld names itself (boot screen, About, console) and takes only its own file from an
 // update (FW_DEVICE picks its entry in the release's manifest; see UPDATES further down).
 // The number alone is read when Check Update compares versions.
@@ -1910,7 +1920,8 @@ enum Screen { SCR_MENU, SCR_GAMES, SCR_CHASE, SCR_LAVA, SCR_TRACER, SCR_MUSIC,
               SCR_SUMMIT, SCR_DRAW, SCR_RAINBOW, SCR_SETTINGS, SCR_BRIGHT, SCR_VOLUME,
               SCR_TOOLS, SCR_CAL, SCR_RAILCHECK, SCR_METER, SCR_RESET, SCR_CONFIRM,
               SCR_NAME, SCR_NAMETYPE, SCR_WIFI, SCR_UPDATE, SCR_ABOUT, SCR_CHARGE,
-              SCR_RECALL, SCR_ONLINE, SCR_REAR, SCR_COUNT };          // v9.0.0: the last three
+              SCR_RECALL, SCR_ONLINE, SCR_REAR,                       // v9.0.0
+              SCR_NETSTAT, SCR_COUNT };                               // v9.0.1
 Screen scr = SCR_MENU;
 bool scrEntered = false;            // set false on transitions; screens init on first tick
 // (int parameter on purpose: the IDE auto-prototypes functions at the top of the
@@ -4227,22 +4238,44 @@ void otaStart() {
   ArduinoOTA.begin();
   otaReady = true;
 }
+// ---- v9.0.1: the WiFi Setup page, made for a phone ----
+// "viewport" tells the phone that the page is as wide as its screen. Without that line a
+// phone lays the page out about 980 pixels wide and shrinks it to fit, so plain text
+// comes out at about 40 % of its size. WIFI_PAGE_PX is the text size in CSS pixels on
+// top of that: 38 is about six times what the v9.0.0 page showed on a phone.
+#define WIFI_PAGE_PX "38"
+#define WIFI_PAGE_HEAD \
+  "<!DOCTYPE html><html><head><meta charset='utf-8'>" \
+  "<meta name='viewport' content='width=device-width,initial-scale=1'>" \
+  "<title>TiltRail WiFi Setup</title><style>" \
+  "body{font:" WIFI_PAGE_PX "px/1.25 -apple-system,Roboto,Arial,sans-serif;margin:18px;background:#fff;color:#111}" \
+  "h1{font-size:1.15em;margin:0 0 .6em}" \
+  "label{display:block;margin:.7em 0 .15em}" \
+  "input{font:inherit;width:100%;box-sizing:border-box;padding:.3em;border:3px solid #777;border-radius:10px}" \
+  "input[type=checkbox]{width:1em;height:1em;margin:0 .35em 0 0;vertical-align:-.12em}" \
+  "input[type=submit]{margin-top:1em;padding:.5em;border:0;background:#1a7f4b;color:#fff;font-weight:bold}" \
+  "</style></head><body>"
+const char WIFI_PAGE[] = WIFI_PAGE_HEAD
+  "<h1>TiltRail WiFi Setup</h1><form method='POST' action='/save'>"
+  "<label for='s'>WiFi name</label>"
+  "<input id='s' name='s' maxlength='32' autocapitalize='none' autocorrect='off' autocomplete='off' spellcheck='false'>"
+  "<label for='p'>Password</label>"
+  "<input id='p' name='p' type='password' maxlength='64' autocapitalize='none' autocorrect='off' autocomplete='off' spellcheck='false'>"
+  "<label><input type='checkbox' onclick=\"document.getElementById('p').type=this.checked?'text':'password'\">Show password</label>"
+  "<input type='submit' value='Save and restart'></form></body></html>";
+const char WIFI_SAVED_PAGE[] = WIFI_PAGE_HEAD
+  "<h1>Saved</h1><p>TiltRail is restarting and will join your WiFi.</p><p>You can close this page.</p></body></html>";
+
 void apPortal() {
   apMode = true;
   WiFi.mode(WIFI_AP);
   WiFi.softAP("TILTRAIL-SETUP");
-  server.on("/", []() {
-    server.send(200, "text/html",
-      "<h2>TiltRail OS WiFi Setup</h2><form method='POST' action='/save'>"
-      "SSID:<br><input name='s' maxlength='32'><br>Password:<br>"
-      "<input name='p' type='password' maxlength='64'><br><br>"
-      "<input type='submit' value='Save & Reboot'></form>");
-  });
+  server.on("/", []() { server.send(200, "text/html", WIFI_PAGE); });
   server.on("/save", HTTP_POST, []() {
     strncpy(cfg.ssid, server.arg("s").c_str(), sizeof(cfg.ssid) - 1);
     strncpy(cfg.pass, server.arg("p").c_str(), sizeof(cfg.pass) - 1);
     cfgSave();
-    server.send(200, "text/html", "<h2>Saved. Rebooting...</h2>");
+    server.send(200, "text/html", WIFI_SAVED_PAGE);
     delay(800); ESP.restart();
   });
   server.begin();
@@ -4412,6 +4445,18 @@ bool fwSelfTest() {
   mbedtls_pk_free(&pk);
   return ok;
 }
+// v9.0.1: does the internet answer right now? One HEAD request to github.com, the only
+// site TiltRail OS talks to. Any HTTP answer counts. It can take a few seconds.
+bool netReachable() {
+  WiFiClientSecure c; c.setInsecure();
+  HTTPClient http;
+  http.setConnectTimeout(5000);
+  http.setTimeout(5000);
+  if (!http.begin(c, "https://github.com/")) return false;
+  int code = http.sendRequest("HEAD");
+  http.end();
+  return code > 0;
+}
 bool fwOnTrial() {
   esp_ota_img_states_t stt;
   return esp_ota_get_state_partition(esp_ota_get_running_partition(), &stt) == ESP_OK && stt == ESP_OTA_IMG_PENDING_VERIFY;
@@ -4426,6 +4471,7 @@ const char* fwInstall(const char* url, const UpdInfo& u, void (*progress)(uint32
   return simw::fwInstall(url, u.size, u.sha.c_str(), u.sig.c_str());
 }
 bool fwSelfTest() { return true; }
+bool netReachable() { return simw::netUp; }
 bool fwOnTrial() { return simw::fwTrial; }
 void fwConfirm() { simw::fwTrial = false; simw::fwConfirmed = true; }
 #endif
@@ -4695,7 +4741,7 @@ const int N_GAMES = 8;
 const char* GAMES_ITEMS[] = {"Lumen Chase", "Lava", "Music", "Summit Putt", "Recall", "Tracer", "Quick Draw", "< Back"};
 const uint8_t GAME_STYLE[] = {PS_SOLO, PS_SOLO, PS_SOLO, PS_SOLO, PS_SOLO, PS_TURNS, PS_TURNS, PS_NONE};
 const char* SET_ITEMS[]   = {"Brightness", "Volume", "Tools", "Device Name", "Rear Strip", "Online", "< Back"};
-const char* ONLINE_ITEMS[] = {"WiFi Setup", "Check Update", "< Back"};
+const char* ONLINE_ITEMS[] = {"WiFi Setup", "WiFi Status", "Check Update", "< Back"};   // v9.0.1: WiFi Status
 const char* REAR_ITEMS[]  = {"Mirror", "Off"};
 const char* TOOLS_ITEMS[] = {"Calibrate", "Rail Check", "Contact Meter", "Undo Calibrate", "Reset Scores", "< Back"};   // v8.1.0: 6 items
 const char* RESET_ITEMS[] = {"Lumen Chase", "Lava", "Tracer", "Music", "Summit Putt", "Recall", "All games", "< Back"};
@@ -4825,6 +4871,72 @@ namespace upd {
 // ============================================================================
 // IMU + SLEEP (v7.5.0) - wake on motion
 // ============================================================================
+// ============================================================================
+// WIFI STATUS (v9.0.1) - Settings > Online > WiFi Status
+// ============================================================================
+// Shows the saved network, whether the device is connected to it and how strong the
+// signal is, the device's address, and whether the internet answers. The internet check
+// is fw::netReachable(): it runs when the screen opens and every NET_RECHECK_MS after,
+// and the main loop waits while it runs (a few seconds at most), like Check Update.
+// The strips show the signal as a bar: green when the internet answers, amber when only
+// the WiFi is there, a short red bar when the device is not connected.
+// Lift the ball to leave, as on About.
+namespace netstat {
+  const uint32_t NET_RECHECK_MS = 20000;
+  int8_t net = -1;                    // -1 not checked yet, 0 no answer, 1 the internet answers
+  bool shown = false;                 // the screen has been drawn once since it opened
+  uint32_t lastDraw = 0, lastCheck = 0, lastFrame = 0, t0 = 0;
+
+  const char* signalWord(int rssi) { return rssi >= -60 ? "strong" : rssi >= -72 ? "good" : rssi >= -82 ? "weak" : "poor"; }
+  void draw(uint32_t now) {
+    bool up = WiFi.status() == WL_CONNECTED;
+    char name[24], l2[30], l3[30], l4[30];
+    if (!cfg.ssid[0]) snprintf(name, sizeof name, "no network saved");
+    else {                                           // the font holds plain ASCII only; a long name is cut
+      size_t n = strlen(cfg.ssid); if (n > 21) n = 21;
+      for (size_t i = 0; i < n; i++) { char ch = cfg.ssid[i]; name[i] = (ch >= 32 && ch < 127) ? ch : '?'; }
+      name[n] = 0;
+      if (strlen(cfg.ssid) > 21) { name[19] = '.'; name[20] = '.'; }
+    }
+    if (up) snprintf(l2, sizeof l2, "signal: %s (%d)", signalWord(WiFi.RSSI()), (int)WiFi.RSSI());
+    else    snprintf(l2, sizeof l2, "%s", cfg.ssid[0] ? "not connected" : "use WiFi Setup");
+    if (!up)          snprintf(l3, sizeof l3, "internet: no");
+    else if (net < 0) snprintf(l3, sizeof l3, "internet: checking");
+    else              snprintf(l3, sizeof l3, "%s", net ? "internet: yes" : "internet: no");
+    if (up && ((now - t0) / 3000) % 2 == 0) snprintf(l4, sizeof l4, "%s", WiFi.localIP().toString().c_str());
+    else snprintf(l4, sizeof l4, "lift the ball to leave");
+    oled.clearBuffer();
+    oled.setFont(u8g2_font_7x13B_tr); oCenter("WIFI STATUS", 12);
+    oled.setFont(u8g2_font_6x10_tr);
+    oCenter(name, 26); oCenter(l2, 38); oCenter(l3, 50);
+    oled.setFont(u8g2_font_5x7_tr); oCenter(l4, 62);
+    oled.sendBuffer();
+  }
+  void enter() { net = -1; shown = false; lastDraw = lastCheck = lastFrame = 0; t0 = millis(); }
+  void tick(uint32_t now) {
+    bool up = WiFi.status() == WL_CONNECTED;
+    if (!shown) { draw(now); shown = true; lastDraw = now; return; }      // show the screen before the first check
+    if (up && (net < 0 || now - lastCheck >= NET_RECHECK_MS)) {
+      guardPause(true);
+      net = fw::netReachable() ? 1 : 0;
+      guardPause(false);
+      now = millis(); lastCheck = now; lastDraw = 0;
+    }
+    if (!up) net = -1;
+    if (now - lastDraw >= 500) { lastDraw = now; draw(now); }
+    if (now - lastFrame >= 25) {
+      lastFrame = now; strip.clear();
+      if (up) {
+        float v = ((float)WiFi.RSSI() + 90.0f) / 50.0f;                    // -90 dBm: nothing, -40 dBm: the whole strip
+        int n = (int)(NUM_LEDS * (v < 0.05f ? 0.05f : v > 1.0f ? 1.0f : v) + 0.5f);
+        fillLeds(0, n - 1, strip.gamma32(net == 1 ? 0x00B43C : 0xC88200));
+      } else fillLeds(0, 1, strip.gamma32(0xB40000));
+      ballGlow(0xFFFFFF, 1.6f);
+      strip.show();
+    }
+  }
+}
+
 namespace imu {
   uint8_t addr = 0; bool isLsm = false;
   bool wr(uint8_t reg, uint8_t val) {
@@ -5279,7 +5391,7 @@ const char* const SCREEN_NAMES[] = {"menu", "games", "Lumen Chase", "Lava", "Tra
   "Summit Putt", "Quick Draw", "Rainbow", "Settings", "Brightness", "Volume",
   "Tools", "Calibrate", "Rail Check", "Contact Meter", "Reset Scores", "confirm",
   "Device Name", "name entry", "WiFi setup", "Update", "About", "charging",
-  "Recall", "Online", "Rear Strip"};
+  "Recall", "Online", "Rear Strip", "WiFi Status"};
 static_assert(sizeof(SCREEN_NAMES) / sizeof(SCREEN_NAMES[0]) == SCR_COUNT, "one name per screen");
 const char* scrName(uint8_t s) {
   return s < sizeof(SCREEN_NAMES) / sizeof(SCREEN_NAMES[0]) ? SCREEN_NAMES[s] : "?";
@@ -5557,6 +5669,7 @@ void loop() {
           oled.sendBuffer();
           break; }
         case SCR_UPDATE:   upd::enter();    break;
+        case SCR_NETSTAT:  netstat::enter(); break;
         default: break;
       }
       now = millis();     // an enter() can draw, play a jingle or use the network: the screen's
@@ -5632,10 +5745,11 @@ void loop() {
       break; }
 
     case SCR_ONLINE: {                             // v9.0.0: everything that needs the internet
-      int pick = listMenu(now, "ONLINE", ONLINE_ITEMS, 3);
+      int pick = listMenu(now, "ONLINE", ONLINE_ITEMS, 4);
       if (pick == 0) goScreen(SCR_WIFI);
-      else if (pick == 1) goScreen(SCR_UPDATE);
-      else if (pick == 2) goScreen(SCR_SETTINGS);
+      else if (pick == 1) goScreen(SCR_NETSTAT);
+      else if (pick == 2) goScreen(SCR_UPDATE);
+      else if (pick == 3) goScreen(SCR_SETTINGS);
       break; }
 
     case SCR_REAR: {                               // v9.0.0: the rear strip, shown live as the ball hovers
@@ -5709,6 +5823,7 @@ void loop() {
       break; }
 
     case SCR_UPDATE: upd::tick(now); break;
+    case SCR_NETSTAT: netstat::tick(now); break;
 
     case SCR_ABOUT: {
       static uint32_t lastAbout = 0, lfA = 0;
