@@ -12,7 +12,7 @@
 		(date "2026-10-31")
 		(rev "0.0")
 		(company "Rail Game (open hardware)")
-		(comment 1 "110.00 x 45.00 mm, corners R4. Origin = head / edge-A corner. Routed 1 Nov 2026.")
+		(comment 1 "110.00 x 45.00 mm, corners R4. Origin = head / edge-A corner.")
 	)
 	(layers
 		(0 "F.Cu" signal)
@@ -2206,7 +2206,7 @@
 		(layer "F.Cu")
 		(uuid "14a3d8c4-f2d4-4f12-8ec4-d785016263a3")
 		(at 190.5 117.2)
-		(descr "QFN, 16 Pin. Rail Game Pro copy of the KiCad 10 footprint QFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm with the centre-pad paste reshaped for one 0.3 mm via at (-0.37, -0.222): solder mask opened to 1.31 mm (margin -0.22) to match the MAX98357A's 1.1 mm pad, and two paste openings split by a gap through the via, 0.1 mm clear of each hole (1 Nov 2026). (https://www.onsemi.com/pub/Collateral/NCN4555-D.PDF)")
+		(descr "QFN, 16 Pin. Rail Game Pro copy of the KiCad 10 footprint QFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm with the center-pad paste reshaped for one 0.3 mm via at (-0.37, -0.222): solder mask opened to 1.31 mm (margin -0.22) to match the MAX98357A's 1.1 mm pad, and two paste openings split by a gap through the via, 0.1 mm clear of each hole. (https://www.onsemi.com/pub/Collateral/NCN4555-D.PDF)")
 		(tags "QFN NoLead")
 		(property "Reference" "U8"
 			(at -0.33 -2.660001 0)
@@ -3120,7 +3120,7 @@
 		(layer "F.Cu")
 		(uuid "1899e76d-4c57-4ade-a82c-872668fa1df0")
 		(at 155 116)
-		(descr "QFN, 16 Pin. Rail Game Pro copy of the KiCad 10 footprint QFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm with the centre-pad paste reshaped for four 0.3 mm vias at (+-0.5, +-0.5): three openings, the gaps running through both pairs of vias, 0.1 mm clear of each hole (1 Nov 2026). (https://www.onsemi.com/pub/Collateral/NCN4555-D.PDF)")
+		(descr "QFN, 16 Pin. Rail Game Pro copy of the KiCad 10 footprint QFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm with the center-pad paste reshaped for four 0.3 mm vias at (+-0.5, +-0.5): three openings, the gaps running through both pairs of vias, 0.1 mm clear of each hole. (https://www.onsemi.com/pub/Collateral/NCN4555-D.PDF)")
 		(tags "QFN NoLead")
 		(property "Reference" "U6"
 			(at 0.87 2.66 0)
@@ -9743,7 +9743,7 @@
 				)
 			)
 		)
-		(property "Note" "*** KEEPS THE 5 V RAIL OFF AT BOOT AND IN SLEEP *** The S3's pins float while it starts and in deep sleep, and TI say EN must never float. This pulldown is what lets the boost replace the old LED switch: boost off = strips, amp, buzzer and level shifters all dark, at under 1 uA"
+		(property "Note" "*** KEEPS THE 5 V RAIL OFF AT BOOT AND IN SLEEP *** The S3's pins float while it starts and in deep sleep, and TI say EN must never float. This pulldown is what lets the boost act as the LED power switch: boost off = strips, amp, buzzer and level shifters all dark, at under 1 uA"
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -9909,7 +9909,7 @@
 				)
 			)
 		)
-		(property "Note" "Passive (externally driven) magnetic buzzer: KELIKING KLJ-8530-5027, 5 V rated (4.5-6.5 V), 31 ohm coil, 100 mA mean max, 85 dBA min at 10 cm, loudest near 2.73 kHz, 8.5 x 8.5 x 3.0 mm. Deliberately quieter than the CMT-8504-100 it replaced (1 Nov 2026). Driven by LEDC PWM through Q1; D3 catches the coil's flyback. Pad 1 is + and goes to +5V. The sound port is on one side face, not the top. Keeps the CMT-8504 footprint: the KLJ's four corner terminals land on its four pads, + on pad 1. Replaces the AST1240MLQ footprint, which was a piezo (Andy, 30 Oct 2026)"
+		(property "Note" "Passive (externally driven) magnetic buzzer: KELIKING KLJ-8530-5027, 5 V rated (4.5-6.5 V), 31 ohm coil, 100 mA mean max, 85 dBA min at 10 cm, loudest near 2.73 kHz, 8.5 x 8.5 x 3.0 mm. Chosen because it is fairly quiet. Driven by LEDC PWM through Q1; D3 catches the coil's flyback. Pad 1 is + and goes to +5V. The sound port is on one side face, not the top. Keeps the CMT-8504 footprint: the KLJ's four corner terminals land on its four pads, + on pad 1."
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -10696,7 +10696,7 @@
 				)
 			)
 		)
-		(property "Note" "Strip 1. JST-XH: polarised, 3 A per contact against ~1.45 A per strip. The 330R damping resistor and the 1000 uF bulk cap live IN THE HARNESS at the strip end, not here - Adafruit are explicit that the resistor belongs at the pixel end of the wire"
+		(property "Note" "Strip 1. JST-XH: polarized, 3 A per contact against ~1.45 A per strip. The 330R damping resistor and the 1000 uF bulk cap live IN THE HARNESS at the strip end, not here - Adafruit are explicit that the resistor belongs at the pixel end of the wire"
 			(at 0 0 270)
 			(layer "F.Fab")
 			(hide yes)
@@ -15543,7 +15543,7 @@
 				)
 			)
 		)
-		(property "Note" "The cell - the KeepPower 21700 with the XT30 already fitted for the bench, so it plugs straight in. Male half here, recessed female on the cell. In this footprint PAD 2 IS + and pad 1 is -, matching the silkscreen. Up to ~4.8 A flows here at the brightness cap; the JST-PH this replaced is rated 2 A. Two mounting pegs take the strain of a yanked cable off the solder joints"
+		(property "Note" "The battery pack's XT30 lead plugs in here. Male half here, recessed female on the cell. In this footprint PAD 2 IS + and pad 1 is -, matching the silkscreen. Up to ~4.8 A flows here at the brightness cap; a JST-PH would be rated only 2 A. Two mounting pegs take the strain of a yanked cable off the solder joints"
 			(at 0 0 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -20347,7 +20347,7 @@
 				)
 			)
 		)
-		(property "Note" "1 uH, the value TI require (0.7-1.3 uH effective; other values can make the loop unstable). TDK SPM6530T-1R0M120 (LCSC C87572): 14.1 A saturation (20 % drop), 7.81 mOhm max, against a worst-case peak of ~6.9 A at 3 A out from a 3.0 V cell. Replaced the EVM's Coilcraft XAL7030-102ME on 31 Oct 2026 for cost ($0.22 against $11.94 at JLCPCB)"
+		(property "Note" "1 uH, the value TI require (0.7-1.3 uH effective; other values can make the loop unstable). TDK SPM6530T-1R0M120 (LCSC C87572): 14.1 A saturation (20 % drop), 7.81 mOhm max, against a worst-case peak of ~6.9 A at 3 A out from a 3.0 V cell. Used instead of the EVM's Coilcraft XAL7030-102ME for cost ($0.22 against $11.94 at JLCPCB)"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -25496,7 +25496,7 @@
 				)
 			)
 		)
-		(property "Note" "Qwiic / STEMMA QT socket, JST SH 4-pin, 3.3 V (Andy, 30 Oct 2026). Same I2C bus as the OLED (0x3C) and U7 (0x6A); R14/R15 are its pull-ups. Plug-in sensors, no soldering. Pinout GND, 3V3, SDA, SCL is the Qwiic standard"
+		(property "Note" "Qwiic / STEMMA QT socket, JST SH 4-pin, 3.3 V. Same I2C bus as the OLED (0x3C) and U7 (0x6A); R14/R15 are its pull-ups. Plug-in sensors, no soldering. Pinout GND, 3V3, SDA, SCL is the Qwiic standard"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -30280,7 +30280,7 @@
 				)
 			)
 		)
-		(property "Note" "Maker socket, 2 x 4 female at 2.54 mm, 8.5 mm tall: HC-PM254-8.5H-2x4PZ-02A (1 Nov 2026; was a male header, Andy, 30 Oct 2026). Makers plug in male jumper wires. 3V3 and 5V are OUTPUTS from this board - don't feed power in here. 5V is switched: it's live only while the boost is on (IO5). Four free GPIOs: IO21 (RTC-capable, can wake the S3 from deep sleep), IO38, IO47, IO48. Two GND pins"
+		(property "Note" "Maker socket, 2 x 4 female at 2.54 mm, 8.5 mm tall: HC-PM254-8.5H-2x4PZ-02A. Makers plug in male jumper wires. 3V3 and 5V are OUTPUTS from this board - don't feed power in here. 5V is switched: it's live only while the boost is on (IO5). Four free GPIOs: IO21 (RTC-capable, can wake the S3 from deep sleep), IO38, IO47, IO48. Two GND pins"
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
@@ -32324,7 +32324,7 @@
 			(justify right mirror)
 		)
 	)
-	(gr_text "J1 USB-C: face 1.5 past edge A, centreline 1.58 above board top"
+	(gr_text "J1 USB-C: face 1.5 past edge A, centerline 1.58 above board top"
 		(at 161.5 94.8 0)
 		(layer "Dwgs.User")
 		(uuid "5a5c1418-8ca3-4f30-baac-091c7a24d3e1")
@@ -32480,7 +32480,7 @@
 			(justify left)
 		)
 	)
-	(gr_text "Corners R4.0, centred 4 mm in from both edges (concentric with H1, H3, H4). Holes plated, 6.4 mm ground pad."
+	(gr_text "Corners R4.0, centered 4 mm in from both edges (concentric with H1, H3, H4). Holes plated, 6.4 mm ground pad."
 		(at 100 81.6 0)
 		(layer "Dwgs.User")
 		(uuid "fc16a546-6633-4383-8f30-b4e19f9971ca")

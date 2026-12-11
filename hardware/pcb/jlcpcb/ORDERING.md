@@ -51,7 +51,7 @@ and `_bottom.png`.
 takes 200 characters; this is 196, plain text:
 
 ```
-Keep U8's 1.31mm centre-pad mask opening; leave in-pad vias (U1, U6, U8) unplugged. Parts overhang edges on purpose. Rails OK, no need to ask: mouse bites, at least 10mm on the ESP32 antenna edge.
+Keep U8's 1.31mm center-pad mask opening; leave in-pad vias (U1, U6, U8) unplugged. Parts overhang edges on purpose. Rails OK, no need to ask: mouse bites, at least 10mm on the ESP32 antenna edge.
 ```
 
 The assembly instructions go in a second box, *Assembly remark* (section 2). Section 6 has the
@@ -85,7 +85,7 @@ Turn on **PCB Assembly** under the board options:
 **Assembly remark.** Paste this into the box (495 of 500 characters, plain text):
 
 ```
-Cut U6/U8 centre-pad paste exactly as our paste layer (windowed off the vias). Parts overhang every edge on purpose (USB-C 1.5mm, ESP32 antenna 6mm, side connectors 0.5mm). Rails OK if needed, no need to ask: mouse bites, at least 10mm on the ESP32 antenna edge, 5mm elsewhere. Tooling holes: 2x 1.152mm NPTH supplied. LS1 (KLJ-8530-5027) fits this CMT-8504 land pattern, + corner on the + pad. J6 is a female socket on a 2x4 header footprint. J7 pins are solid to copper planes: please preheat.
+Cut U6/U8 center-pad paste exactly as our paste layer (windowed off the vias). Parts overhang every edge on purpose (USB-C 1.5mm, ESP32 antenna 6mm, side connectors 0.5mm). Rails OK if needed, no need to ask: mouse bites, at least 10mm on the ESP32 antenna edge, 5mm elsewhere. Tooling holes: 2x 1.152mm NPTH supplied. LS1 (KLJ-8530-5027) fits this CMT-8504 land pattern, + corner on the + pad. J6 is a female socket on a 2x4 header footprint. J7 pins are solid to copper planes: please preheat.
 ```
 
 Click Next, upload the BOM and CPL files, then **Process BOM & CPL**.
@@ -94,7 +94,7 @@ Click Next, upload the BOM and CPL files, then **Process BOM & CPL**.
 
 - **Every line should show a matched part.** There are 54 lines: 31 Basic, 1 Preferred and 22
   Extended. Each Extended part type costs $3.07 to load. That's 16 surface-mount types, about $49. The 6 through-hole types (the JST, XT30, pin-header and pin-socket connectors) are soldered
-  by hand, for about $6 in joint and labour fees. In an older forum reply, JLCPCB support said
+  by hand, for about $6 in joint and labor fees. In an older forum reply, JLCPCB support said
   the $3.07 Extended fee also applies to hand-soldered parts, so they may add up to 6 × $3.07
   more: **budget $49–68 for loading fees** (16 surface-mount types, plus up to 6 connector types).
 - **Stock of `U6`, the BQ24073RGTR charger (C15220).** In November 2026 JLCPCB had over
@@ -157,16 +157,16 @@ Where the money goes on an order of 5. These figures leave out import duty and t
 ## 6. Questions JLCPCB may email you, and the answers
 
 - **"Vias are inside pads. Plug them?"** No; leave them as designed. They are:
-  - one in `U8`'s centre pad;
-  - four in `U6`'s centre pad;
+  - one in `U8`'s center pad;
+  - four in `U6`'s center pad;
   - the twelve 0.3 mm holes in the ESP32's (`U1`) ground pad, which are part of its footprint.
 
   They carry heat away from the chips. The solder paste on `U6` and `U8` is shaped to keep clear
   of them; the ESP32's footprint already does the same.
-- **"We'd like to change the paste (stencil) openings."** Not on the centre pads of `U6` and
+- **"We'd like to change the paste (stencil) openings."** Not on the center pads of `U6` and
   `U8`: ask them to cut those as supplied. If the production files they email show plain squares
   there, point them to the Assembly remark (section 2).
-- **"U8's centre-pad mask opening is smaller than the pad."** That's intended: 1.31 mm on a
+- **"U8's center-pad mask opening is smaller than the pad."** That's intended: 1.31 mm on a
   1.75 mm copper pad, to match the amplifier's own 1.1 mm pad and keep a mask dam to its pins.
   Keep it as supplied. When they email the production files, check it's still there.
 - **"Parts overhang the board edge" (the ESP32 antenna, the USB-C socket, the side-entry
