@@ -4,7 +4,7 @@ A handheld electronic balance game. A steel ball rolls on two 3D-printed rails t
 
 ![A TiltRail G2 with its steel ball](docs/images/tiltrail-g2.jpg)
 
-**Status:** early. The G2 hardware is final. TiltRail OS v9.0.0 passes its simulator tests, and hardware testing is in progress. No firmware release is published yet.
+**Status:** testing. The G2 (buzzer version of TiltRail) hardware is roughly finalized. iltRail OS v9.0.0 incorporates many new features, passes its simulator tests, and hardware testing is in progress.
 
 ## What is here
 
@@ -15,7 +15,7 @@ A handheld electronic balance game. A steel ball rolls on two 3D-printed rails t
 | [`hardware/pcb/`](hardware/pcb) | The control board: KiCad project, Gerbers and ordering guide |
 | [`docs/`](docs) | The G2 assembly guide |
 
-The E2 (speaker sound) is still in development. Its files will be added when it is final.
+The E2 (speaker version of TiltRail) hardware is still in development. Its files will be added when it is final.
 
 ## Build a G2
 
@@ -40,6 +40,10 @@ A new device asks you to calibrate the rails the first time it starts.
 ## How the sensing works
 
 The rails are printed in conductive plastic, and the ball joins them like the wiper of a volume knob. The method is published in [Ball-Sweep Rails](https://github.com/Andy-Hale/ball-sweep-rails).
+
+## Cleaning
+
+If the ball or rails get dirty (especially finger oils or dust), the ball detection accuracy becomes poor. The ball and rails must be cleaned with alcohol periodically. TiltRail OS includes a Tool that can detect dirty rails and prompt the user to clean them.
 
 ## How it got here
 
