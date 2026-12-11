@@ -24,8 +24,8 @@ Tools are listed on the first page of the [assembly guide](https://andy-hale.git
 
 | Part | Qty | Spec or file | Note | Where to get it |
 |---|---|---|---|---|
-| HTPLA filament, main colour | 330 g | Proto-pasta HTPLA, 1.75 mm. As built: Dusty Smoke | Wings, belly ring and tray, end blocks, keel units, OLED bezel | [Proto-pasta](https://proto-pasta.com/products/dusty-smoke-htpla?variant=44259479224568) |
-| HTPLA filament, second colour | 115 g | Proto-pasta HTPLA, 1.75 mm. As built: Midnight Multicolor | Rail module body. Add 65 to 130 g for the handles you choose | [Proto-pasta](https://proto-pasta.com/products/midnight-multicolor-htpla?variant=44386100314360) |
+| HTPLA filament, main color | 330 g | Proto-pasta HTPLA, 1.75 mm. As built: Dusty Smoke | Wings, belly ring and tray, end blocks, keel units, OLED bezel | [Proto-pasta](https://proto-pasta.com/products/dusty-smoke-htpla?variant=44259479224568) |
+| HTPLA filament, second color | 115 g | Proto-pasta HTPLA, 1.75 mm. As built: Midnight Multicolor | Rail module body. Add 65 to 130 g for the handles you choose | [Proto-pasta](https://proto-pasta.com/products/midnight-multicolor-htpla?variant=44386100314360) |
 | Conductive PLA filament | 10 g | Proto-pasta Electrically Conductive Composite PLA, 1.75 mm | The two rails: about 8 g for one rail module | [Proto-pasta](https://proto-pasta.com/products/conductive-pla?variant=1265211476) |
 
 ## Handles, style A: grip handles
@@ -61,7 +61,7 @@ Tools are listed on the first page of the [assembly guide](https://andy-hale.git
 | Part | Qty | Spec or file | Note | Where to get it |
 |---|---|---|---|---|
 | railgame-pro board (ESP32-S3) | 1 | 110 x 45 mm, with buzzer, speaker amplifier (J8) and charger | It arrives blank. Firmware: set DEVICE to DEV_G2; sound from the buzzer | [JLCPCB (made to order)](https://github.com/Andy-Hale/TiltRail/tree/main/hardware/pcb/jlcpcb) · [spec](https://github.com/Andy-Hale/TiltRail/tree/main/hardware/pcb) |
-| WS2812E LED strip, 43 LEDs | 2 | 144 LEDs per metre, IP30, 12 x 2 mm, self-adhesive (SEZO WS2812B ECO) | Cut from a 1 m reel: one reel makes 3 strips | [Amazon: SEZO WS2812B ECO, 3.3 ft, 144 LEDs/m, black IP30](https://www.amazon.com/dp/B097BXQF8J) |
+| WS2812E LED strip, 43 LEDs | 2 | 144 LEDs per meter, IP30, 12 x 2 mm, self-adhesive (SEZO WS2812B ECO) | Cut from a 1 m reel: one reel makes 3 strips | [Amazon: SEZO WS2812B ECO, 3.3 ft, 144 LEDs/m, black IP30](https://www.amazon.com/dp/B097BXQF8J) |
 | OLED 1.3" SH1106 I2C module | 1 | Ver 3.1, 4-pin header | Fitted pins-down in both | [Amazon: Hosyond 1.3 in SH1106, white, 5-pack](https://www.amazon.com/dp/B0C3L7N917) |
 | Steel ball, 27 mm | 1 | Chrome steel, 80 g |  | [Amazon: BC Precision 1-1/16 in pinball, 10-pack](https://www.amazon.com/dp/B00H6A80WW) |
 
@@ -72,7 +72,7 @@ Tools are listed on the first page of the [assembly guide](https://andy-hale.git
 | EVE 50E 21700 cell, flat top, unprotected | 1 | 5,000 mAh | From a battery shop, not Amazon (fakes) | [18650 Battery Store](https://www.18650batterystore.com/products/eve-50e-21700-5000mah-15a-battery) · [spec](https://www.nkon.nl/en/amfile/file/download/file/275/product/5496) |
 | 1S Li-ion protection board, 6 MOSFET | 1 | Teyleten 15A; 40 x 8.5 x 2.6 mm or smaller | 3.7 V Li-ion type, not LiFePO4. All pads are on the side without parts: B+ and B- are small nickel plates (about 4 x 3 mm), soldered because they are too small to weld | [Amazon: Teyleten Robot 1S 15A 6MOS, 10-pack](https://www.amazon.com/dp/B0FYMVDN3P) |
 | XT30U female pigtail, 16 AWG | 1 | 10 cm. 18 AWG also works | Used full length: about 75 mm leaves the pack's + end | [Amazon: Acxetx XT30 pigtails, 16 AWG, 100 mm, 12 pcs](https://www.amazon.com/dp/B0GXVZ2QT3) |
-| Pure nickel strip, 0.15 x 8 mm | 80 mm |  | Cut about 25 mm (+) and 55 mm (-), trimmed to about 22 and 50 mm; plus scraps to practise | [Amazon: SHONAN pure nickel, 0.15 x 8 mm, 32 ft roll](https://www.amazon.com/dp/B08QCL4L2Q) |
+| Pure nickel strip, 0.15 x 8 mm | 80 mm |  | Cut about 25 mm (+) and 55 mm (-), trimmed to about 22 and 50 mm; plus scraps to practice | [Amazon: SHONAN pure nickel, 0.15 x 8 mm, 32 ft roll](https://www.amazon.com/dp/B08QCL4L2Q) |
 | Insulator ring, 21700, self-adhesive | 1 | QRITY; hollow type | For the + end | [Amazon: QRITY 21700, 120 hollow + 120 solid](https://www.amazon.com/dp/B0GTV2NSWC) |
 | Solid paper end cap, 21700, self-adhesive | 2 | Barley or fish paper, no hole | One on each end, under the heat-shrink | [Amazon: QRITY 21700 (the solid ones in the same pack)](https://www.amazon.com/dp/B0GTV2NSWC) |
 | Kapton tape | 1 roll |  | Two layers under the board, and to tape it down | [Amazon: UistMek polyimide tape, 1/2 in x 108 ft, 2 rolls](https://www.amazon.com/dp/B0G53HBWSY) |
@@ -91,14 +91,14 @@ Instead of every battery pack part above. How to fit the plug: [No spot welder?]
 
 | Part | Qty | Spec or file | Note | Where to get it |
 |---|---|---|---|---|
-| Wire, red | 400 mm | 22 AWG stranded silicone wire, 1.6-1.8 mm OD | Cut lengths of the two strip leads added up; 195 + 205 | [Amazon: NAOEVO 22 AWG silicone wire, 6 colours x 60 ft](https://www.amazon.com/dp/B0CMLGS4YG) |
+| Wire, red | 400 mm | 22 AWG stranded silicone wire, 1.6-1.8 mm OD | Cut lengths of the two strip leads added up; 195 + 205 | [Amazon: NAOEVO 22 AWG silicone wire, 6 colors x 60 ft](https://www.amazon.com/dp/B0CMLGS4YG) |
 | Wire, white | 400 mm | 22 AWG stranded silicone wire, 1.6-1.8 mm OD | Cut lengths of the two strip leads added up; 195 + 205 | [Amazon: NAOEVO (the same kit)](https://www.amazon.com/dp/B0CMLGS4YG) |
 | Wire, black | 400 mm | 22 AWG stranded silicone wire, 1.6-1.8 mm OD | Cut lengths of the two strip leads added up; 195 + 205 | [Amazon: NAOEVO (the same kit)](https://www.amazon.com/dp/B0CMLGS4YG) |
 | Wire, yellow | 490 mm | 22 AWG stranded silicone wire, 1.6-1.8 mm OD | Front-rail wires of the two rail cables; 285 + 205 | [Amazon: NAOEVO (the same kit)](https://www.amazon.com/dp/B0CMLGS4YG) |
 | Wire, blue | 480 mm | 22 AWG stranded silicone wire, 1.6-1.8 mm OD | Rear-rail wires of the two rail cables; 245 + 235 | [Amazon: NAOEVO (the same kit)](https://www.amazon.com/dp/B0CMLGS4YG) |
 | JST XHP-3 plug housing | 2 | XH, 2.5 mm pitch | Strip leads (J3, J10) | [Amazon: CQRobot JST XH 3-pin kit, 50 sets](https://www.amazon.com/dp/B0B2R99X99) · [spec](https://www.jst-mfg.com/product/index.php?series=277) |
 | JST XHP-2 plug housing | 2 | XH, 2.5 mm pitch | Rail cables (J2, J11) | [Amazon: CQRobot JST XH 2-pin kit, 50 sets](https://www.amazon.com/dp/B0B2R966ZY) · [spec](https://www.jst-mfg.com/product/index.php?series=277) |
-| JST XH socket contact | 10 | SXH-001T-P0.6 size | Plus a few spares to practise on | [Amazon: in the two CQRobot kits](https://www.amazon.com/dp/B0B2R99X99) · [spec](https://www.jst-mfg.com/product/index.php?series=277) |
+| JST XH socket contact | 10 | SXH-001T-P0.6 size | Plus a few spares to practice on | [Amazon: in the two CQRobot kits](https://www.amazon.com/dp/B0B2R99X99) · [spec](https://www.jst-mfg.com/product/index.php?series=277) |
 | Ring terminal, bare, straight, #6 | 4 | For 22-16 AWG wire (RNB1.25-3.5 type); hole 3.2-3.7 mm, 7 mm across or less | Rail cables | [Amazon: HKS #6 ring terminals, 22-16 AWG, 100 pcs](https://www.amazon.com/dp/B0DZ5KJJ91) |
 | Capacitor, 1000 uF 10 V, 8 x 12 mm | 2 |  | One on each strip lead. 8 x 16 mm also fits; a 10 mm can does not | [Amazon: THROZZIK 1000 uF 10 V, 8 x 12 mm, 20 pcs](https://www.amazon.com/dp/B0FRG22GV1) |
 | Resistor, 330 ohm | 2 |  | In the data wire at each strip | [Amazon: BOJACK resistor kit, 1%, 1/4 W, 1350 pcs](https://www.amazon.com/dp/B07P3MFG5D) |

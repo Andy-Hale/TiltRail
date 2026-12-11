@@ -15802,7 +15802,7 @@
 				(hide yes)
 			)
 		)
-		(property "Note" "Strip 1. JST-XH: polarised, 3 A per contact against ~1.45 A per strip. The 330R damping resistor and the 1000 uF bulk cap live IN THE HARNESS at the strip end, not here - Adafruit are explicit that the resistor belongs at the pixel end of the wire"
+		(property "Note" "Strip 1. JST-XH: polarized, 3 A per contact against ~1.45 A per strip. The 330R damping resistor and the 1000 uF bulk cap live IN THE HARNESS at the strip end, not here - Adafruit are explicit that the resistor belongs at the pixel end of the wire"
 			(at 472.44 160.02 0)
 			(effects
 				(font

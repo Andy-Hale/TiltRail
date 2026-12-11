@@ -47,7 +47,7 @@
 //     "Zen" set of UI SFX, uisfx.com, public domain; kept in src/zen_sounds.h), a struck-bar
 //     voice for notes, a warm sliding voice, and noise for Lava. Game pitches play an
 //     octave lower than on the buzzer. A G2 sounds exactly as it did in v8.1.0. See SOUND
-//   - RECALL, a new game: watch a growing sequence of four coloured pads, then roll into
+//   - RECALL, a new game: watch a growing sequence of four colored pads, then roll into
 //     each one in order. A new random sequence every game; the first mistake ends it
 //   - CHARGING: on USB power with no ball, the charge screen now comes up after 1.5 s,
 //     with a filling battery on the OLED and the level on the strips for 3 minutes
@@ -123,7 +123,7 @@
 //       (told apart by rail A's top voltage), done by resting the ball at each end, tried
 //       before it is saved, with Undo
 //   #12 No ball at the main menu: attract scenes on the OLED and a ghost ball on the strip
-//   #13 Music rebuilt: coloured xylophone lanes, Play Along / Echo / Rhythm, six full songs,
+//   #13 Music rebuilt: colored xylophone lanes, Play Along / Echo / Rhythm, six full songs,
 //       true note spacing on the G2 buzzer
 //   #14 Tug of War removed
 //   Also (found while reviewing the list): every game opens with a how-to card and never
@@ -313,9 +313,9 @@ TiltRailOled oled;
 const int NUM_LEDS = 43;    // per strip
 // v8.0.0: PIXEL_OFFSET (-1 LED) is gone. It lined up the August rig, which had no calibration;
 // with a calibration it pushed every reading one LED toward the head end (tally #4).
-// Where the ball's centre rests at an end stop, in LEDs beyond the end LED:
+// Where the ball's center rests at an end stop, in LEDs beyond the end LED:
 #if RAILS_G2_GEOM
-const float END_REST_OVER = 0.10f;       // G2 CAD (lib.py): centre at +-146.5 mm, end LEDs at +-145.8 mm (E2: same wings and module)
+const float END_REST_OVER = 0.10f;       // G2 CAD (lib.py): center at +-146.5 mm, end LEDs at +-145.8 mm (E2: same wings and module)
 #else
 const float END_REST_OVER = 0.0f;        // the bench rig: the ball's travel is mapped onto the whole strip
 #endif
@@ -1133,7 +1133,7 @@ namespace bench {
     // after the roll: watching the reading settle
     bool settling = false; uint32_t settleT0 = 0; float pStop = 0; uint32_t num = 0;
     // where the ball was over the last 0.6 s, every 50 ms: a roll starts and stops on how far
-    // it has really travelled in that time, so jitter in the reading can't keep a roll "going"
+    // it has really traveled in that time, so jitter in the reading can't keep a roll "going"
     float hist[12]; int hn = 0; uint32_t histT = 0;
   } roll;
   void rollTick(uint32_t now) {
@@ -1803,7 +1803,7 @@ void oTitle(const char* a, int y) {
   if (oled.getStrWidth(a) > 126) oled.setFont(u8g2_font_6x10_tr);
   oCenter(a, y);
 }
-// Up to 3 centred lines of body text, wrapped, laid out below a title.
+// Up to 3 centered lines of body text, wrapped, laid out below a title.
 void oBody(const char* b) {
   oled.setFont(u8g2_font_6x10_tr);
   char ln[3][26]; int n = oWrap(b, ln, 3, 126);
@@ -1863,7 +1863,7 @@ void glowAt(float p, uint32_t color, float halfw) {
   }
 }
 void ballGlow(uint32_t color, float halfw) { if (present) glowAt(ballP, color, halfw); }
-// light LEDs lo..hi (clipped to the strip) in one colour
+// light LEDs lo..hi (clipped to the strip) in one color
 void fillLeds(int lo, int hi, uint32_t color) {
   if (lo < 0) lo = 0;
   if (hi > NUM_LEDS - 1) hi = NUM_LEDS - 1;
@@ -1998,7 +1998,7 @@ void listReset() {
   menuIcon = nullptr; menuTop = nullptr; menuDwellMs = MENU_DWELL_MS;
 }
 
-// Menu hover with hysteresis (Schmitt behaviour, no flicker at a boundary): to move to the
+// Menu hover with hysteresis (Schmitt behavior, no flicker at a boundary): to move to the
 // next item the smoothed position has to go MENU_HYST_LEDS past the boundary.
 // v8.0.0: this was 0.30 of a segment (1.8 LEDs in a 7-item menu), so a ball resting on a
 // segment's lit LEDs, a little short of its middle, could still select the item before it.
@@ -2007,7 +2007,7 @@ int hoverWithHyst(int cur, float span, int count) {
   if (!present) return -1;
   // v9.0.0: an item's edges are the edges of its lit LED segment (menuSegment), not the
   // unrounded i * span. With 8 items the two differed by up to 0.9 LED, so the item shown
-  // could be the neighbour of the segment under the ball.
+  // could be the neighbor of the segment under the ball.
   int raw = 0;
   for (int i = 1; i < count; i++) if (uiP >= (float)((int)(i * span)) - 0.5f) raw = i;
   if (cur < 0 || raw == cur) return raw;
@@ -2026,7 +2026,7 @@ void menuSegment(int it, int count, int& a, int& b) {
   if (it == count - 1) b = NUM_LEDS - 1;
 }
 
-// A menu neighbour's name, shortened to fit maxW pixels in the current font.
+// A menu neighbor's name, shortened to fit maxW pixels in the current font.
 static void menuFit(const char* src, char* out, size_t cap, int maxW) {
   snprintf(out, cap, "%s", src);
   if (oled.getStrWidth(out) <= maxW) return;
@@ -2109,7 +2109,7 @@ int listMenu(uint32_t now, const char* title, const char* const* items, int coun
       if (icon) { menuIcon(hover, x, 23); x += 23; }
       oled.drawStr(x, 34, name);
       oled.setFont(u8g2_font_5x7_tr);
-      // the two neighbours share the row; a long name borrows room a short one leaves,
+      // the two neighbors share the row; a long name borrows room a short one leaves,
       // and a name that still does not fit is cut at a whole letter and ends in ".."
       const char* lf = hover > 0 ? items[hover - 1] : "";
       const char* rt = hover < count - 1 ? items[hover + 1] : "";
@@ -2166,10 +2166,10 @@ bool againTick(uint32_t now, uint32_t holdMs) {
 // to either end and resting there says no, and so do lifting the ball and waiting 15 s.
 // (YES is not at an end on purpose: an end stop is where a ball comes to rest when
 // somebody just tilts the rig about.)
-// Step 2, the reading check: four coloured lights appear at random places, and the OLED
+// Step 2, the reading check: four colored lights appear at random places, and the OLED
 // names three of them in words only. Hold the ball on each for 1.5 s, in that order. The
 // strip gives no hint of the order, so somebody who can't read the screen can't pass.
-// Holding on a wrong colour, or 20 s without progress, cancels.
+// Holding on a wrong color, or 20 s without progress, cancels.
 void resetScores(int which);             // defined after the games
 namespace calib { void begin(bool force, int backTo); }
 namespace confirm {
@@ -2181,7 +2181,7 @@ namespace confirm {
   float yesC; bool leftEnds;
   const char* const COLOR_NAME[4] = {"RED", "GREEN", "BLUE", "YELLOW"};
   const uint32_t COLOR_RGB[4] = {0xFF0000, 0x00DC28, 0x0050FF, 0xFFC800};
-  const float SPOTS[6] = {4.5f, 11.5f, 18.5f, 24.5f, 31.5f, 37.5f};   // light centres; each light is 4 LEDs
+  const float SPOTS[6] = {4.5f, 11.5f, 18.5f, 24.5f, 31.5f, 37.5f};   // light centers; each light is 4 LEDs
   float lightC[4]; bool lightOn[4]; uint8_t lightCol[4], order[3], step; uint32_t zoneT0[4];
   char resultA[22], resultB[30]; bool didIt;
 
@@ -2220,7 +2220,7 @@ namespace confirm {
       finish(ok, ok ? "CALIBRATION" : "NOTHING TO UNDO", ok ? "the one before is back" : "no earlier calibration");
     }
     else if (act == A_RECAL) { act = A_NONE; calib::begin(false, backScr); }
-    else finish(false, "CANCELLED", "nothing changed");
+    else finish(false, "CANCELED", "nothing changed");
   }
 
   void startReading() {
@@ -2232,8 +2232,8 @@ namespace confirm {
     uint8_t col[4] = {0, 1, 2, 3};
     for (int i = 3; i > 0; i--) { int j = random(0, i + 1); uint8_t t = col[i]; col[i] = col[j]; col[j] = t; }
     for (int i = 0; i < 4; i++) { lightC[i] = SPOTS[pick[i]]; lightCol[i] = col[i]; lightOn[i] = true; zoneT0[i] = 0; }
-    // three of the four colours, in a random order of their own (the lights' places are shuffled
-    // separately, so neither the places nor the colours give the order away)
+    // three of the four colors, in a random order of their own (the lights' places are shuffled
+    // separately, so neither the places nor the colors give the order away)
     uint8_t ord[4] = {0, 1, 2, 3};
     for (int i = 3; i > 0; i--) { int j = random(0, i + 1); uint8_t t = ord[i]; ord[i] = ord[j]; ord[j] = t; }
     for (int i = 0; i < 3; i++) order[i] = ord[i];
@@ -2252,7 +2252,7 @@ namespace confirm {
       if (present && !atEnd) leftEnds = true;
       if (atEnd && leftEnds) { if (!endT0) endT0 = now; } else endT0 = 0;
       if (yes) { if (reading) startReading(); else execute(); return; }
-      if ((endT0 && now - endT0 >= 1500) || now - t0 >= 15000) { finish(false, "CANCELLED", "nothing changed"); return; }
+      if ((endT0 && now - endT0 >= 1500) || now - t0 >= 15000) { finish(false, "CANCELED", "nothing changed"); return; }
 
       float fill = holdT0 ? fminf((now - holdT0) / 3000.0f, 1.0f) : 0;
       if (now - lastFrame >= 25) {
@@ -2279,7 +2279,7 @@ namespace confirm {
       return;
     }
 
-    // READ: hold on the named colours, in order
+    // READ: hold on the named colors, in order
     for (int i = 0; i < 4; i++) {
       if (!lightOn[i]) continue;
       if (ballStableNear(lightC[i], 2.3f, 1500, now, zoneT0[i])) {
@@ -2287,10 +2287,10 @@ namespace confirm {
           lightOn[i] = false; zoneT0[i] = 0; step++; lastProgress = now; lastOled = 0;
           cueRate(CUE_STEP, 0.9f + 0.1f * step, 700 + step * 150, 90);
           if (step >= 3) { execute(); return; }
-        } else { finish(false, "CANCELLED", "wrong color: nothing changed"); return; }
+        } else { finish(false, "CANCELED", "wrong color: nothing changed"); return; }
       }
     }
-    if (now - lastProgress >= 20000) { finish(false, "CANCELLED", "nothing changed"); return; }
+    if (now - lastProgress >= 20000) { finish(false, "CANCELED", "nothing changed"); return; }
 
     if (now - lastFrame >= 25) {
       lastFrame = now;
@@ -2932,7 +2932,7 @@ namespace draw {
 //   4. lava flows at 25 LEDs/s at most
 //   5. a leap's band is 3 LEDs at most
 //   6. an eruption leaves 6 LEDs of ground in one piece
-//   7. the ball's centre may sit half an LED into lava for free, the same at both ends
+//   7. the ball's center may sit half an LED into lava for free, the same at both ends
 namespace lava {
   // ---- numbers to tune by feel ----
   const uint32_t WAVE_MS = 20000, EMBER_LIFE_MS = 5000, ERUPT_HOT_MS = 2000, INTRO_MS = 1500;
@@ -3341,7 +3341,7 @@ namespace lava {
 // ============================================================================
 // APP: MUSIC (v8.0.0 rebuild, tally #13) — the rail is a xylophone
 // ============================================================================
-// Each note of the song has a coloured lane, low notes on the left. Only the notes the
+// Each note of the song has a colored lane, low notes on the left. Only the notes the
 // song uses get a lane, so a lane is 7 LEDs or more: wider than the ball. The lanes
 // always glow faintly, so the "keys" can be seen.
 //   Play Along  the song waits: roll to the bright lane and its note plays as the ball
@@ -3358,11 +3358,11 @@ namespace lava {
 #if DEVICE_G2
 // LS1 is loud only near 2.73 kHz. Sound effects squeeze every pitch toward it (see SOUND),
 // which flattens a melody into one note. Music keeps true intervals instead: the song's
-// range is centred on MUSIC_CENTER_HZ, and a note further from the centre gets a wider
+// range is centered on MUSIC_CENTER_HZ, and a note further from the center gets a wider
 // pulse to make up for the buzzer being quieter there. Both numbers are first estimates:
 // set them by ear on a G2 (console 'y' plays the test scale).
 const float MUSIC_CENTER_HZ = 2730.0f;
-const float MUSIC_TRIM = 0.30f;          // extra pulse width per semitone away from the centre
+const float MUSIC_TRIM = 0.30f;          // extra pulse width per semitone away from the center
 #endif
 namespace music {
   struct Nt { int8_t s; uint8_t d; };
@@ -3428,7 +3428,7 @@ namespace music {
     laneW = (float)NUM_LEDS / nLane; loS = laneS[0]; hiS = laneS[nLane - 1];
   }
   int laneOf(int8_t s) { for (int k = 0; k < nLane; k++) if (laneS[k] == s) return k; return 0; }
-  // one colour per note name, as on a child's xylophone: C red, D orange, E yellow,
+  // one color per note name, as on a child's xylophone: C red, D orange, E yellow,
   // F green, G blue, A purple, B pink, and the C above white
   uint32_t noteColor(int8_t s) {
     if (s == 12) return 0xFFFFFF;
@@ -3463,7 +3463,7 @@ namespace music {
   void flash(int lane, uint32_t now, uint32_t ms) { flashLane = lane; flashUntil = now + ms; }
 
   // Draw the keyboard: every lane faint, `bright` pulsing, `medium` steady, a lane that has
-  // just sounded in white. A dark LED separates neighbouring lanes.
+  // just sounded in white. A dark LED separates neighboring lanes.
   void drawLanes(uint32_t now, int bright, int medium, float mediumLevel) {
     strip.clear();
     for (int k = 0; k < nLane; k++) {
@@ -3498,7 +3498,7 @@ namespace music {
     return topBuf;
   }
 
-  // a 5-point star, centre (cx, cy), filled or outline
+  // a 5-point star, center (cx, cy), filled or outline
   void drawStar(int cx, int cy, bool filled) {
     int px[10], py[10];
     for (int k = 0; k < 10; k++) {
@@ -3512,7 +3512,7 @@ namespace music {
     }
   }
 
-  // The par for Play Along: a fair time for a practised player. A note on the same lane
+  // The par for Play Along: a fair time for a practiced player. A note on the same lane
   // as the one before costs its own length; a lane change costs 0.55 s plus 0.045 s per LED.
   int parTenths() {
     const Song& S = SONGS[songI]; float t = 0;
@@ -3834,7 +3834,7 @@ namespace music {
 // a saved calibration; after 3 failed tries the estimate is used for this session, so a
 // rail the checks don't suit can never lock the device. Started from Tools, lifting the
 // ball or a timeout keeps the old calibration.
-// On a G2 the ball's centre at an end stop is 0.65 mm past the end LED (END_REST_OVER).
+// On a G2 the ball's center at an end stop is 0.65 mm past the end LED (END_REST_OVER).
 namespace calib {
   enum CS : uint8_t { WHY, END_A, END_B, WARN, TRY, PICK, DONE };
   CS st; bool forced = false, saved = false; int backScr = SCR_TOOLS, doneScr = SCR_MENU; uint8_t fails = 0;
@@ -4457,16 +4457,16 @@ void updProgress(uint32_t cur, uint32_t total) {
 
 
 // ============================================================================
-// APP: RECALL (v9.0.0) - watch the colours, then roll into each one in order
+// APP: RECALL (v9.0.0) - watch the colors, then roll into each one in order
 // ============================================================================
 // A memory game in the family of the classic "repeat the growing sequence" toys, made
-// for a rolling ball. Four coloured pads fill the rail. The rig plays a sequence: each
+// for a rolling ball. Four colored pads fill the rail. The rig plays a sequence: each
 // pad lights and sounds its own note. Then the player copies it by rolling the ball into
 // each pad in order and letting it settle there. Every round adds one step.
 //   - The sequence is drawn at random for every game, one step at a time, from all four
-//     pads with equal odds. So the same colour can come up several times in a row.
+//     pads with equal odds. So the same color can come up several times in a row.
 //   - A step counts when the ball ROLLS INTO a pad and settles there. A ball that is
-//     already resting on a pad does not count: to repeat a colour, or to play the pad
+//     already resting on a pad does not count: to repeat a color, or to play the pad
 //     the ball starts on, roll out of the pad and back in.
 //   - Rolling THROUGH a pad on the way to another one is free: only settling counts.
 //   - Classic rules: the first mistake ends the game. Settling on the wrong pad is a
@@ -4478,13 +4478,13 @@ void updProgress(uint32_t cur, uint32_t total) {
 //     SETTLE_MS and nearly still for STILL_MS;
 //   - if the rails have read poorly since power-up, the game says so before it starts.
 // Each pad keeps its place and its note, so the game can be played by place and by ear,
-// without telling the colours apart.
+// without telling the colors apart.
 // Numbers to tune by play-testing are the constants just below.
 namespace recall {
   const int NPAD = 4, PAD_W = 10, PAD_PITCH = 11;        // 10 lit LEDs, then 1 dark LED: 4 pads fill 43 LEDs
   const int MAXLEN = 64;
   const float EDGE_IN   = 1.5f;       // a pad counts this far inside its inner edges, LEDs
-  const float EDGE_OUT  = 0.5f;       // "rolled out": the ball's centre this far past the pad's last LED
+  const float EDGE_OUT  = 0.5f;       // "rolled out": the ball's center this far past the pad's last LED
   const uint32_t SETTLE_MS = 550;     // in the pad this long...
   const uint32_t STILL_MS  = 350;     // ...and slower than STILL_LPS for this long
   const float STILL_LPS = 6.0f;       // LEDs per second (about 42 mm/s)
@@ -4510,7 +4510,7 @@ namespace recall {
     }
     return -1;
   }
-  // has the ball's centre left pad k altogether?
+  // has the ball's center left pad k altogether?
   bool outside(int k, float p) { return p < padLo(k) - 0.5f - EDGE_OUT || p > padHi(k) + 0.5f + EDGE_OUT; }
   uint32_t showMs() { int v = (int)SHOW_MS_START - (int)SHOW_MS_STEP * (len - 1); return (uint32_t)(v < (int)SHOW_MS_MIN ? (int)SHOW_MS_MIN : v); }
 

@@ -99,7 +99,7 @@ boost delivers ~3 A at 5 V. Three things are sized for that:
 |---|---|---|
 | Boot | Drive `IO14` LOW before reading position | Powers the rail sensor. Without it every reading is 0 V, which looks exactly like the ball being lifted off |
 | Turning the 5 V side on | Set `IO5` HIGH, wait **100 ms**, then send LED data or enable the amp | The boost first charges ~2.7 mF of capacitors (both harness 1000 µF caps plus the board's bulk) at a limited current. Estimated ~15 ms; TI publish no maximum, so 100 ms leaves margin. Measure it on the bench |
-| Whenever 5 V is on | Budget the **whole 5 V rail** at about **3.0 A**: both strips, the amp and the buzzer together. For example, lower the strips' cap by the amp's share while loud audio plays | `R28` limits the boost to ~3.8 A, but only 3.2 A on a board at the low end of its tolerance. The strips' ~2.9 A cap alone leaves no room for the amp (peaks of roughly 0.6 A into 8 Ω, 1.2 A into 4 Ω) or the buzzer (up to 0.1 A). Past the limit the boost holds the current and 5 V sags: the strips dim or shift colour, and the amp distorts. Check 5 V at `TP3` on the first board with everything at full: it should stay above about 4.75 V |
+| Whenever 5 V is on | Budget the **whole 5 V rail** at about **3.0 A**: both strips, the amp and the buzzer together. For example, lower the strips' cap by the amp's share while loud audio plays | `R28` limits the boost to ~3.8 A, but only 3.2 A on a board at the low end of its tolerance. The strips' ~2.9 A cap alone leaves no room for the amp (peaks of roughly 0.6 A into 8 Ω, 1.2 A into 4 Ω) or the buzzer (up to 0.1 A). Past the limit the boost holds the current and 5 V sags: the strips dim or shift color, and the amp distorts. Check 5 V at `TP3` on the first board with everything at full: it should stay above about 4.75 V |
 | Turning the amp on | Set `IO18` to an input. **Never drive it HIGH** | `R40` (1 MΩ to +5V) against the amp's internal 100 kΩ pull-down holds `SD_MODE` at ~0.45 V, which selects (L+R)/2 mono, as on Adafruit's breakout. A HIGH selects one channel instead, and back-powers the amp if the boost is off. `IO18` LOW mutes it |
 | Whenever `IO5` is LOW | **`IO18` LOW** | The amp's `SD_MODE` pin is rated only to its supply + 0.3 V. A HIGH into the unpowered amp pushes current through its protection diode into the dead 5 V rail |
 | While `IO5` is LOW or the rail is rising | `IO6` and `IO10` LOW | The pixels power up dark on an idle line. TI's 74AHCT1G125 inputs tolerate a HIGH while unpowered, so this is tidiness, not protection |
@@ -111,7 +111,7 @@ boost delivers ~3 A at 5 V. Three things are sized for that:
 
 ## The LED strips
 
-Two strips, `J3` and `J10`, both JST-XH 3-pin (`5V · DATA · GND`), polarised so
+Two strips, `J3` and `J10`, both JST-XH 3-pin (`5V · DATA · GND`), polarized so
 they cannot go on backwards. Each has its own level shifter (`U4`, `U9`) and its
 own on-board 220 µF.
 
@@ -128,13 +128,13 @@ wire, not the driver end, which is why it is not on the board.
 pixel as the WS2812B: the same pins, the same 3.7–5.3 V supply and the same data
 timing (datasheet). They have been tested on this board and need
 no change to the board or the firmware. They are bought as SEZO
-"WS2812B ECO" reels (the chip is the WS2812E): 1 m, 144 LEDs per metre, IP30
+"WS2812B ECO" reels (the chip is the WS2812E): 1 m, 144 LEDs per meter, IP30
 (bare, 12 mm wide), cut into three 43-LED strips per reel. The WS2812E datasheet
-gives no rated LED current (its brightness figures are at 16 mA per colour), so
+gives no rated LED current (its brightness figures are at 16 mA per color), so
 do the TP3 check in *Firmware rules* once with these strips at the brightness
 cap, full white.
 
-A WS2812B draws just under **1 mA per pixel with every colour off** — measured,
+A WS2812B draws just under **1 mA per pixel with every color off** — measured,
 not datasheet (the WS2812E datasheet gives 0.7 mA). Two strips is ~86 mA idle, which would flatten the 5000 mAh cell
 in about two days with the game doing nothing. Switching the boost off in sleep
 is what prevents that.
@@ -219,7 +219,7 @@ stay a full loop on both connectors' pin 2.
 
 ## Sleep budget
 
-Modelled from datasheet figures and the measured rail resistance. The OLED,
+Modeled from datasheet figures and the measured rail resistance. The OLED,
 ULP overhead, LDO quiescent and electrolytic leakage are estimates — measure
 them on the built board.
 
@@ -271,7 +271,7 @@ mask. `Q1`, `R16`, `R17` and `D3` drive it.
 as a first-angle drawing, it's the face shared by the cut corner and +, which here faces edge A
 (3.45 mm from the board edge). The triangle mark on its top and the photos suggest the face
 looking toward the tail end, at the `J4` header 4.5 mm away. The housing drawing marks both;
-check a sample before cutting a hole. The circle at `LS1`'s centre on the drawing comes
+check a sample before cutting a hole. The circle at `LS1`'s center on the drawing comes
 from the footprint; it is not a port.
 
 ## The maker socket (J6)
@@ -327,7 +327,7 @@ on both.
 | `EN2` source | tied to `OUT` | `OUT` never exceeds 4.4 V; `IN` sees whatever a faulty charger puts on the cable |
 | `ILIM` | 1.2 kΩ → ~1.29 A (1.25–1.43 A over TI's spread) | A Basic part, safely above TI's 1.1 kΩ minimum even at −1 % (Adafruit uses 1 kΩ, just under the minimum). Leaves ~0.3 A for the 3.3 V side at full charge; when the system needs more, the charger turns the charge current down, not the system |
 | `ISET` | 910 Ω → ~0.98 A | 0.2C into the 5000 mAh cell |
-| `TD` (pin 15) | to GND | Termination on: charging stops at 10 % of the charge current, as `ITERM` open did on the bq24074. TI: never leave `TD` unconnected. On the board, a short stub joins it to the centre ground pad |
+| `TD` (pin 15) | to GND | Termination on: charging stops at 10 % of the charge current, as `ITERM` open did on the bq24074. TI: never leave `TD` unconnected. On the board, a short stub joins it to the center ground pad |
 | `TS` | 10 kΩ to GND | TI's specified substitute for a thermistor |
 | `TMR` | **68 kΩ → ~9 h** (6.8–11.3 h) | Left open, TI's default is 5 h (4–6 h) — shorter than charging this cell from empty at ~1 A, which takes roughly 5.5–6 h. The charger would stop and flash `/CHG` before the cell was full |
 
