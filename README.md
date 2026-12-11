@@ -14,7 +14,7 @@ There is no camera or row of sensors to judge the ball's position, the 3D printe
 - Lava: Keep the ball away from the lava! The track lights up red/orange in molten areas, and stays green or unlit in safe areas.
 - Music: Each section of the track plays a note. Move the ball to the illuminated notes at the right time to play a song.
 - Summit Putt: Move the ball to a graceful stop in the middle of an illuminated section of rail. Passing the center incurs strokes, so this game is about smooth control instead of speed!
-- Recall: Sections of the rail illuminate in order. Move the ball to the same locations, in the same order, without guidance. Each round, onbe additional section is added.
+- Recall: Sections of the rail illuminate in order. Move the ball to the same locations, in the same order, without guidance. Each round, one additional section is added to the sequence.
 - Tracer: Record a ball movement pattern, pass the TiltRail rig to your buddy, and the LED's play back your recording. Can your buddy match it? Score based on quality of tracing!
 - Quick Draw: Hold the rail absolutely still, as soon as one side lights up, get the ball there as fast as possible!
 - Rainbow Play: It's all about vibes and colors! There's no goal or scoring, just roll the ball for a light and sound show.
