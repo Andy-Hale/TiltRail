@@ -1,17 +1,17 @@
 // ============================================================================
-// TILTRAIL OS v9.0.1 — the rail is the input, the OLED is the context,
+// TILTRAIL OS v9.1.0 — the rail is the input, the OLED is the context,
 // the LEDs guide the hand. The operating system of TiltRail, a handheld electronic
 // balance game system: a real ball on sensing rails, with light and sound.
 // (The OS was called LumenOS up to v8.0.0. The game Lumen Chase keeps its name.)
 //
 // github.com/Andy-Hale/TiltRail   (the sensing method: github.com/Andy-Hale/ball-sweep-rails)
 //
-// MENUS (v9.0.1)
+// MENUS (v9.1.0)
 //   Main      Games · Rainbow Play · Settings · About
 //   Games     Lumen Chase · Lava · Music · Summit Putt · Recall (1 player)
 //             Tracer · Quick Draw (2 players, pass the rig)
 //   Settings  Brightness · Volume · Tools · Device Name · Rear Strip · Online
-//   Online    WiFi Setup · WiFi Status · Check Update
+//   Online    WiFi Setup · WiFi Status · Check Update · Score Sync
 //   Tools     Calibrate · Rail Check · Contact Meter · Undo Calibrate · Reset Scores
 //
 // UNIVERSAL GESTURES
@@ -41,6 +41,20 @@
 //   still works), PSRAM "OPI PSRAM". First flash over the native USB port.
 // LIBRARIES: U8g2 only. The strips use the ESP-IDF RMT driver built into the core
 // (v7.5.2; no NeoPixel library).
+//
+// v9.1.0 SCORE SYNC (11 Dec 2026) - backlog F3, high scores to and from GitHub:
+//   - Settings > Online > Score Sync. Off until the owner turns it on and picks a 3-letter
+//     tag. Then the device sends its best scores to the public TiltRail leaderboard:
+//     after a game with a new best (when it comes back to the menu), or with "Send Now"
+//   - "Leaderboard" shows the top scores of each game on the OLED: roll to change the game
+//   - Boards: Lumen Chase, Lava, Recall, Summit Putt, Tracer, and Music's Play Along time
+//     for each song. The G2 and the E2 share their boards; the bench board has its own
+//   - How it is sent: to a small relay (a Cloudflare Worker, SYNC_RELAY), which writes the
+//     leaderboard file in the GitHub repo TiltRail-scores. This firmware holds no GitHub
+//     token. Each device makes its own key pair and signs what it sends, so nobody else can
+//     change its entries. What goes out: the tag, the scores, G2/E2/BENCH, the firmware
+//     version, the public key and the signature. Nothing else
+//   - Console 'K': a self-test of the signing code
 //
 // v9.0.1 WIFI SETUP ON A PHONE, WIFI STATUS (10 Dec 2026) - from the first online test of a G2:
 //   - The WiFi Setup web page is made for a phone: it fits the screen's width and its
@@ -249,7 +263,7 @@
 #endif
 
 const char* OS_NAME    = "TiltRail OS";   // v8.0.1: shown at boot, on the main menu and in About
-#define FW_NUMBER "v9.0.1"
+#define FW_NUMBER "v9.1.0"
 // A handheld names itself (boot screen, About, console) and takes only its own file from an
 // update (FW_DEVICE picks its entry in the release's manifest; see UPDATES further down).
 // The number alone is read when Check Update compares versions.
@@ -344,6 +358,7 @@ bool busOn = false;                      // the 5 V bus (boost) is on
 volatile bool sleepRequest = false;      // console 'S'
 volatile bool calRequest = false, eraseRequest = false;   // v8.0.0: console 'C' and 'X'
 volatile bool keyTestRequest = false;                     // v9.0.0: console 'U'
+volatile bool syncTestRequest = false;                    // v9.1.0: console 'K'
 volatile uint16_t vbatPinMv = 0;         // v7.5.1: IO4 in mV, read by the rail sampler task
 uint8_t clampBright(uint8_t b) {
   uint8_t cap = (lowBatt && BRIGHT_LOWBATT < BRIGHT_MAX) ? BRIGHT_LOWBATT : BRIGHT_MAX;
@@ -1118,6 +1133,7 @@ namespace rails {
 //   m<volts>  VBAT calibration: meter across the junction nuts at rest, type e.g. m3.531
 //   k<mOhm>   pack resistance for the IR correction, e.g. k70
 //   U  update key self-test (v9.0.0)
+//   K  Score Sync signing self-test (v9.1.0)
 //   S  sleep now (move the device to wake it)      h  this list
 namespace bench {
   bool stats = false, battLog = false, plot = false, scaleRequest = false;
@@ -1282,7 +1298,7 @@ namespace bench {
   void help() {
     Serial.println("\nTiltRail OS console: d stats | q roll test | L raw capture (6 s) | p plotter | t LED test | "
                    "r ratio/raw | v battery | c calibration | C calibrate | X erase calibrations | y music scale | "
-                   "m3.531 VBAT cal | k70 pack mOhm | U update key test | S sleep | h help");
+                   "m3.531 VBAT cal | k70 pack mOhm | U update key test | K sync signing test | S sleep | h help");
   }
 
   void service(uint32_t now) {
@@ -1332,6 +1348,8 @@ namespace bench {
         float mo = Serial.parseFloat();
         if (mo >= 10.0f && mo <= 300.0f) { cfg.rPack = mo; cfgSave(); Serial.printf("\n>> pack R = %.0f mOhm\n", mo); }
         else Serial.println("\n>> usage: k70 - milliohms, 10 to 300");
+      } else if (ch == 'K') {
+        syncTestRequest = true;
       } else if (ch == 'U') {
         keyTestRequest = true;
       } else if (ch == 'S') {
@@ -1921,7 +1939,8 @@ enum Screen { SCR_MENU, SCR_GAMES, SCR_CHASE, SCR_LAVA, SCR_TRACER, SCR_MUSIC,
               SCR_TOOLS, SCR_CAL, SCR_RAILCHECK, SCR_METER, SCR_RESET, SCR_CONFIRM,
               SCR_NAME, SCR_NAMETYPE, SCR_WIFI, SCR_UPDATE, SCR_ABOUT, SCR_CHARGE,
               SCR_RECALL, SCR_ONLINE, SCR_REAR,                       // v9.0.0
-              SCR_NETSTAT, SCR_COUNT };                               // v9.0.1
+              SCR_NETSTAT,                                            // v9.0.1
+              SCR_SYNC, SCR_BOARD, SCR_COUNT };                       // v9.1.0
 Screen scr = SCR_MENU;
 bool scrEntered = false;            // set false on transitions; screens init on first tick
 // (int parameter on purpose: the IDE auto-prototypes functions at the top of the
@@ -4356,11 +4375,15 @@ enum : uint8_t { UPD_OK, UPD_NO_NET, UPD_NONE, UPD_BAD_MANIFEST, UPD_NOT_FOR_DEV
 #include "mbedtls/sha256.h"
 #include "mbedtls/pk.h"
 #include "mbedtls/base64.h"
+#include "mbedtls/ecp.h"           // v9.1.0: Score Sync signs with the device's own key
+#include "mbedtls/ecdsa.h"
+#include "mbedtls/bignum.h"
+#include "esp_random.h"
 // trial runs: tell the core that this sketch confirms a new firmware itself
 extern "C" bool verifyRollbackLater() { return true; }   // (a C function in the core, declared weak there)
 namespace fw {
 // 200 with the text in `out`, 404 when nothing is published, anything else: no luck
-int httpGetText(const char* url, String& out) {
+int httpGetText(const char* url, String& out, int maxLen = 4096) {
   WiFiClientSecure c; c.setInsecure();
   HTTPClient http;
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
@@ -4369,7 +4392,7 @@ int httpGetText(const char* url, String& out) {
   int code = http.GET();
   if (code == 200) {
     int len = http.getSize();
-    if (len > 4096) code = -2;               // a manifest is a few hundred bytes
+    if (len > maxLen) code = -2;             // a manifest is a few hundred bytes
     else out = http.getString();
   }
   http.end();
@@ -4445,6 +4468,73 @@ bool fwSelfTest() {
   mbedtls_pk_free(&pk);
   return ok;
 }
+// v9.1.0, Score Sync: send a small JSON text, get a small text back. The HTTPS certificate
+// is not checked (as for updates): what is sent is signed, and what comes back is only shown.
+int httpPostText(const char* url, const String& body, String& out) {
+  WiFiClientSecure c; c.setInsecure();
+  HTTPClient http;
+  http.setConnectTimeout(6000);
+  http.setTimeout(12000);
+  if (!http.begin(c, url)) return -1;
+  http.addHeader("Content-Type", "application/json");
+  int code = http.POST((uint8_t*)body.c_str(), body.length());
+  if (code > 0) { if (http.getSize() > 2048) code = -2; else out = http.getString(); }
+  http.end();
+  return code;
+}
+// >>> SYNC CRYPTO  (tests/crypto builds the lines down to the matching mark on a computer, with
+//     the same mbedtls library, and checks that the relay accepts what they sign)
+// Score Sync: this device's own P-256 key pair. The private key is 32 bytes, the public key
+// 65 bytes (0x04, X, Y). A signature is 64 bytes: r then s (the form WebCrypto checks).
+static int syncRng(void*, unsigned char* out, size_t len) { esp_fill_random(out, len); return 0; }
+bool syncKeyMake(uint8_t priv[32], uint8_t pub[65]) {
+  mbedtls_ecp_group grp; mbedtls_mpi d; mbedtls_ecp_point Q; size_t n = 0;
+  mbedtls_ecp_group_init(&grp); mbedtls_mpi_init(&d); mbedtls_ecp_point_init(&Q);
+  bool ok = mbedtls_ecp_group_load(&grp, MBEDTLS_ECP_DP_SECP256R1) == 0 &&
+            mbedtls_ecp_gen_keypair(&grp, &d, &Q, syncRng, nullptr) == 0 &&
+            mbedtls_mpi_write_binary(&d, priv, 32) == 0 &&
+            mbedtls_ecp_point_write_binary(&grp, &Q, MBEDTLS_ECP_PF_UNCOMPRESSED, &n, pub, 65) == 0 && n == 65;
+  mbedtls_ecp_point_free(&Q); mbedtls_mpi_free(&d); mbedtls_ecp_group_free(&grp);
+  return ok;
+}
+bool syncSign(const uint8_t priv[32], const char* msg, uint8_t sig[64]) {
+  uint8_t hash[32];
+  mbedtls_sha256((const uint8_t*)msg, strlen(msg), hash, 0);
+  mbedtls_ecp_group grp; mbedtls_mpi d, r, s;
+  mbedtls_ecp_group_init(&grp); mbedtls_mpi_init(&d); mbedtls_mpi_init(&r); mbedtls_mpi_init(&s);
+  bool ok = mbedtls_ecp_group_load(&grp, MBEDTLS_ECP_DP_SECP256R1) == 0 &&
+            mbedtls_mpi_read_binary(&d, priv, 32) == 0 &&
+            mbedtls_ecdsa_sign(&grp, &r, &s, &d, hash, 32, syncRng, nullptr) == 0 &&
+            mbedtls_mpi_write_binary(&r, sig, 32) == 0 && mbedtls_mpi_write_binary(&s, sig + 32, 32) == 0;
+  mbedtls_mpi_free(&s); mbedtls_mpi_free(&r); mbedtls_mpi_free(&d); mbedtls_ecp_group_free(&grp);
+  return ok;
+}
+// does `sig` fit `msg` and the public key? (the relay does the same check; here it is the self-test)
+bool syncVerify(const uint8_t pub[65], const char* msg, const uint8_t sig[64]) {
+  uint8_t hash[32];
+  mbedtls_sha256((const uint8_t*)msg, strlen(msg), hash, 0);
+  mbedtls_ecp_group grp; mbedtls_ecp_point Q; mbedtls_mpi r, s;
+  mbedtls_ecp_group_init(&grp); mbedtls_ecp_point_init(&Q); mbedtls_mpi_init(&r); mbedtls_mpi_init(&s);
+  bool ok = mbedtls_ecp_group_load(&grp, MBEDTLS_ECP_DP_SECP256R1) == 0 &&
+            mbedtls_ecp_point_read_binary(&grp, &Q, pub, 65) == 0 &&
+            mbedtls_mpi_read_binary(&r, sig, 32) == 0 && mbedtls_mpi_read_binary(&s, sig + 32, 32) == 0 &&
+            mbedtls_ecdsa_verify(&grp, hash, 32, &Q, &r, &s) == 0;
+  mbedtls_mpi_free(&s); mbedtls_mpi_free(&r); mbedtls_ecp_point_free(&Q); mbedtls_ecp_group_free(&grp);
+  return ok;
+}
+// the device's public id on the leaderboard: the first 6 bytes of SHA-256(public key), as 12 hex digits
+void syncDevId(const uint8_t pub[65], char out[13]) {
+  uint8_t hash[32];
+  mbedtls_sha256(pub, 65, hash, 0);
+  for (int i = 0; i < 6; i++) snprintf(out + 2 * i, 3, "%02x", hash[i]);
+}
+// console 'K': make a key pair, sign, check; a changed text must fail
+bool syncSelfTest() {
+  uint8_t priv[32], pub[65], sig[64];
+  return syncKeyMake(priv, pub) && pub[0] == 4 && syncSign(priv, "tiltrail self-test", sig) &&
+         syncVerify(pub, "tiltrail self-test", sig) && !syncVerify(pub, "tiltrail self-tesT", sig);
+}
+// <<< SYNC CRYPTO
 // v9.0.1: does the internet answer right now? One HEAD request to github.com, the only
 // site TiltRail OS talks to. Any HTTP answer counts. It can take a few seconds.
 bool netReachable() {
@@ -4465,7 +4555,12 @@ void fwConfirm() { esp_ota_mark_app_valid_cancel_rollback(); }
 #else
 namespace fw {
 // the simulator's stand-ins: a pretend GitHub (simw::manifest) and a pretend flash
-int httpGetText(const char* url, String& out) { return simw::httpGetText(url, out); }
+int httpGetText(const char* url, String& out, int = 4096) { return simw::httpGetText(url, out); }
+int httpPostText(const char* url, const String& body, String& out) { return simw::httpPostText(url, body, out); }
+bool syncKeyMake(uint8_t priv[32], uint8_t pub[65]) { return simw::syncKeyMake(priv, pub); }
+bool syncSign(const uint8_t*, const char* msg, uint8_t sig[64]) { return simw::syncSign(msg, sig); }
+void syncDevId(const uint8_t*, char out[13]) { snprintf(out, 13, "%s", simw::syncDev.c_str()); }
+bool syncSelfTest() { return true; }
 const char* fwInstall(const char* url, const UpdInfo& u, void (*progress)(uint32_t, uint32_t)) {
   if (progress) progress(u.size / 2, u.size);
   return simw::fwInstall(url, u.size, u.sha.c_str(), u.sig.c_str());
@@ -4741,7 +4836,7 @@ const int N_GAMES = 8;
 const char* GAMES_ITEMS[] = {"Lumen Chase", "Lava", "Music", "Summit Putt", "Recall", "Tracer", "Quick Draw", "< Back"};
 const uint8_t GAME_STYLE[] = {PS_SOLO, PS_SOLO, PS_SOLO, PS_SOLO, PS_SOLO, PS_TURNS, PS_TURNS, PS_NONE};
 const char* SET_ITEMS[]   = {"Brightness", "Volume", "Tools", "Device Name", "Rear Strip", "Online", "< Back"};
-const char* ONLINE_ITEMS[] = {"WiFi Setup", "WiFi Status", "Check Update", "< Back"};   // v9.0.1: WiFi Status
+const char* ONLINE_ITEMS[] = {"WiFi Setup", "WiFi Status", "Check Update", "Score Sync", "< Back"};   // v9.0.1: WiFi Status. v9.1.0: Score Sync
 const char* REAR_ITEMS[]  = {"Mirror", "Off"};
 const char* TOOLS_ITEMS[] = {"Calibrate", "Rail Check", "Contact Meter", "Undo Calibrate", "Reset Scores", "< Back"};   // v8.1.0: 6 items
 const char* RESET_ITEMS[] = {"Lumen Chase", "Lava", "Tracer", "Music", "Summit Putt", "Recall", "All games", "< Back"};
@@ -4784,36 +4879,377 @@ void resetScores(int which) {
 // ---- text entry (v8.0.0): pick a group of letters, then the letter ----
 // It used to be one bar of 40 symbols, about 1 LED each: far narrower than the ball.
 // Two menus of 8 items give every choice more than 5 LEDs.
+// ============================================================================
+// SCORE SYNC (v9.1.0) - Settings > Online > Score Sync
+// ============================================================================
+// Sends this device's best scores to the public leaderboard, and shows the leaderboard.
+//
+//   device --POST SYNC_RELAY--> the relay (a Cloudflare Worker) --> docs/scores.json in the
+//   GitHub repo Andy-Hale/TiltRail-scores  <--GET SYNC_BOARDS-- device, and the web page
+//
+// The relay's source is in that repo (relay/src/index.js). The two sides must agree on:
+//   - the game ids, rules numbers and limits (GAMES below = GAMES in the relay);
+//   - the text that is signed (message(), = messageOf in the relay);
+//   - the layout of scores.json, one entry on each line (readBoards() = serialize in the relay).
+// OFF by default. Nothing is sent before the owner turns it on and picks a tag.
+// A score is sent once: `sent` remembers what the relay has for each game.
+#define SYNC_RELAY  "https://tiltrail-scores.tiltrail.workers.dev/v1/score"
+#define SYNC_BOARDS "https://raw.githubusercontent.com/Andy-Hale/TiltRail-scores/main/docs/scores.json"
+#if RAILS_G2_GEOM
+#define SYNC_GEOM "g2"             // rails of one length share a board: the G2 and the E2
+#else
+#define SYNC_GEOM "bench"
+#endif
+#if DEVICE == DEV_G2
+#define SYNC_HW "G2"
+#elif DEVICE == DEV_E2
+#define SYNC_HW "E2"
+#else
+#define SYNC_HW "BENCH"
+#endif
+namespace scoresync {
+  struct Game { const char* id; const char* title; uint8_t rules; bool lower; int lo, hi; bool tenths; };
+  const int NG = 11;
+  const Game GAMES[NG] = {
+    {"chase",  "LUMEN CHASE", 1, false, 1, 99999, false},
+    {"lava",   "LAVA",        1, false, 1, 99999, false},
+    {"recall", "RECALL",      1, false, 1, 999,   false},
+    {"summit", "SUMMIT PUTT", 1, true,  9, 98,    false},
+    {"tracer", "TRACER",      1, false, 1, 99999, false},
+    {"along0", "ALONG: Hot Cross Buns", 1, true, 20, 9999, true},
+    {"along1", "ALONG: Mary's Lamb",    1, true, 20, 9999, true},
+    {"along2", "ALONG: Twinkle",        1, true, 20, 9999, true},
+    {"along3", "ALONG: Ode to Joy",     1, true, 20, 9999, true},
+    {"along4", "ALONG: London Bridge",  1, true, 20, 9999, true},
+    {"along5", "ALONG: Jingle Bells",   1, true, 20, 9999, true}};
+  // this device's best in game g, or 0 when there is none
+  int localBest(int g) {
+    switch (g) {
+      case 0: return chase::high;
+      case 1: return scoreGet("lava2", 0);
+      case 2: return scoreGet("recall", 0);
+      case 3: { int v = scoreGet("summit", 99); return v >= 99 ? 0 : v; }
+      case 4: return scoreGet("tracer", 0);
+      default: return music::bestGet(music::MD_ALONG, g - 5);
+    }
+  }
+  void fmtScore(char* out, size_t n, int g, int v) {
+    if (GAMES[g].tenths) snprintf(out, n, "%d.%d s", v / 10, v % 10); else snprintf(out, n, "%d", v);
+  }
+
+  // ---- what is kept (NVS "sync") ----
+  bool on = false, haveKey = false, tagDirty = false, tagEntry = false, wantOn = false;
+  char tag[4] = "", dev[13] = "";
+  uint8_t priv[32], pub[65];
+  int sent[NG];                       // what the relay has for each game (0 = nothing yet)
+  static bool unhex(const char* h, uint8_t* out, int n) {
+    if ((int)strlen(h) != 2 * n) return false;
+    for (int i = 0; i < n; i++) { unsigned v; if (sscanf(h + 2 * i, "%2x", &v) != 1) return false; out[i] = (uint8_t)v; }
+    return true;
+  }
+  void load() {
+    char hp[65 * 2 + 2] = "", hs[32 * 2 + 2] = "";
+    prefs.begin("sync", false);
+    on = prefs.getUChar("on", 0) != 0; tagDirty = prefs.getUChar("tagd", 0) != 0;
+    prefs.getString("tag", tag, sizeof tag);
+    prefs.getString("priv", hs, sizeof hs); prefs.getString("pub", hp, sizeof hp);
+    for (int g = 0; g < NG; g++) sent[g] = prefs.getInt(GAMES[g].id, 0);
+    prefs.end();
+    haveKey = unhex(hs, priv, 32) && unhex(hp, pub, 65) && pub[0] == 4;
+    if (haveKey) fw::syncDevId(pub, dev);
+    if (strlen(tag) != 3) { tag[0] = 0; on = false; }
+  }
+  void saveState() {
+    prefs.begin("sync", false);
+    prefs.putUChar("on", on ? 1 : 0); prefs.putUChar("tagd", tagDirty ? 1 : 0); prefs.putString("tag", tag);
+    prefs.end();
+  }
+  // the key pair is made once, the first time Score Sync is turned on
+  bool ensureKey() {
+    if (haveKey) return true;
+    guardPause(true); bool ok = fw::syncKeyMake(priv, pub); guardPause(false);
+    if (!ok || pub[0] != 4) return false;
+    char hp[65 * 2 + 1], hs[32 * 2 + 1];
+    for (int i = 0; i < 32; i++) snprintf(hs + 2 * i, 3, "%02x", priv[i]);
+    for (int i = 0; i < 65; i++) snprintf(hp + 2 * i, 3, "%02x", pub[i]);
+    prefs.begin("sync", false); prefs.putString("priv", hs); prefs.putString("pub", hp); prefs.end();
+    fw::syncDevId(pub, dev); haveKey = true;
+    return true;
+  }
+  void setTag(const char* t) {                       // from the tag entry screen: three letters
+    if (strlen(t) != 3) return;
+    if (strcmp(t, tag)) { memcpy(tag, t, 4); tagDirty = true; }
+    if (wantOn && ensureKey()) on = true;
+    wantOn = false;
+    saveState();
+  }
+
+  // ---- what is waiting to be sent ----
+  bool pending(int g) {
+    int b = localBest(g);
+    if (b < GAMES[g].lo || b > GAMES[g].hi) return false;
+    if (tagDirty || !sent[g]) return true;           // a new tag is sent with every score, so the boards show it
+    return GAMES[g].lower ? b < sent[g] : b > sent[g];
+  }
+  bool anyPending() { for (int g = 0; g < NG; g++) if (pending(g)) return true; return false; }
+
+  void b64(const uint8_t* in, int n, char* out) {    // base64, with padding
+    static const char T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    int o = 0;
+    for (int i = 0; i < n; i += 3) {
+      uint32_t v = in[i] << 16 | (i + 1 < n ? in[i + 1] << 8 : 0) | (i + 2 < n ? in[i + 2] : 0);
+      out[o++] = T[v >> 18 & 63]; out[o++] = T[v >> 12 & 63];
+      out[o++] = i + 1 < n ? T[v >> 6 & 63] : '='; out[o++] = i + 2 < n ? T[v & 63] : '=';
+    }
+    out[o] = 0;
+  }
+
+  // ---- sending ----
+  enum : uint8_t { SR_OK, SR_NOTHING, SR_NO_WIFI, SR_NO_NET, SR_REFUSED, SR_KEY };
+  char refusal[40];                   // the relay's reason, when it refuses
+  int rank[NG], boardN[NG]; bool wasSent[NG], oldRules[NG]; int nSent = 0;   // the last answer
+  int value[NG];                      // the scores that went out
+
+  // The text that is signed, and the request. `list` is "id:rules:score,id:rules:score".
+  String message(const String& list) { return String("tiltrail-score-v1|") + tag + "|" SYNC_HW "|" FW_NUMBER "|" SYNC_GEOM "|" + list; }
+  uint8_t send() {
+    if (WiFi.status() != WL_CONNECTED) return SR_NO_WIFI;
+    if (!ensureKey()) return SR_KEY;
+    String list, arr; nSent = 0;
+    for (int g = 0; g < NG; g++) {
+      wasSent[g] = oldRules[g] = false; rank[g] = boardN[g] = 0;
+      if (!pending(g)) continue;
+      value[g] = localBest(g); wasSent[g] = true;
+      char one[40];
+      snprintf(one, sizeof one, "%s%s:%d:%d", nSent ? "," : "", GAMES[g].id, GAMES[g].rules, value[g]); list += one;
+      snprintf(one, sizeof one, "%s[\"%s\",%d,%d]", nSent ? "," : "", GAMES[g].id, GAMES[g].rules, value[g]); arr += one;
+      nSent++;
+    }
+    if (!nSent) return SR_NOTHING;
+    uint8_t sig[64]; char sig64[92], pub64[92];
+    guardPause(true); bool ok = fw::syncSign(priv, message(list).c_str(), sig); guardPause(false);
+    if (!ok) return SR_KEY;
+    b64(sig, 64, sig64); b64(pub, 65, pub64);
+    String body = String("{\"v\":1,\"tag\":\"") + tag + "\",\"hw\":\"" SYNC_HW "\",\"fw\":\"" FW_NUMBER "\",\"geom\":\"" SYNC_GEOM "\",\"scores\":[" + arr +
+                  "],\"pub\":\"" + pub64 + "\",\"sig\":\"" + sig64 + "\"}";
+    String out;
+    guardPause(true); int code = fw::httpPostText(SYNC_RELAY, body, out); guardPause(false);
+    if (code == 200 && out.startsWith("ok")) {
+      // the answer: "ok", then one line for each game: "<id> <rank> <entries> <top score> <top tag>" or "<id> old"
+      int at = out.indexOf('\n');
+      while (at >= 0 && at + 1 < (int)out.length()) {
+        int end = out.indexOf('\n', at + 1); if (end < 0) end = out.length();
+        String line = out.substring(at + 1, end); at = end;
+        int sp = line.indexOf(' '); if (sp < 0) continue;
+        String id = line.substring(0, sp), rest = line.substring(sp + 1);
+        for (int g = 0; g < NG; g++) if (wasSent[g] && id == GAMES[g].id) {
+          if (rest.startsWith("old")) oldRules[g] = true;
+          else { int r = 0, n = 0; sscanf(rest.c_str(), "%d %d", &r, &n); rank[g] = r; boardN[g] = n; }
+          sent[g] = value[g];                        // the relay has seen this score: do not send it again
+        }
+      }
+      tagDirty = false;
+      prefs.begin("sync", false);
+      for (int g = 0; g < NG; g++) if (wasSent[g] && sent[g] == value[g]) prefs.putInt(GAMES[g].id, sent[g]);
+      prefs.putUChar("tagd", 0);
+      prefs.end();
+      return SR_OK;
+    }
+    if (code >= 400 && out.startsWith("err ")) {     // "err <code> <reason>"
+      int sp = out.indexOf(' ', 4), end = out.indexOf('\n');
+      String why = sp > 0 ? out.substring(sp + 1, end < 0 ? out.length() : end) : String("refused");
+      snprintf(refusal, sizeof refusal, "%s", why.c_str());
+      return SR_REFUSED;
+    }
+    return SR_NO_NET;
+  }
+
+  // ---- the leaderboard, read from SYNC_BOARDS ----
+  const int ROWS = 4;
+  struct Row { char tag[4]; int score; };
+  Row top[NG][ROWS]; uint8_t entries[NG]; uint8_t myRank[NG]; int myScore[NG];
+  // scores.json has one entry on each line:
+  //   "chase.g2":[
+  //   {"tag":"AJH","score":1840,"dev":"0123456789ab","hw":"G2","fw":"v9.1.0","t":"2026-12-11T10:00:00Z"},
+  //   ],
+  // Only the boards of this device's rails are kept. Returns the number of boards found.
+  int readBoards(const String& text) {
+    for (int g = 0; g < NG; g++) entries[g] = myRank[g] = 0;
+    int cur = -1, found = 0, at = 0, len = text.length();
+    while (at < len) {
+      int end = text.indexOf('\n', at); if (end < 0) end = len;
+      const char* L = text.c_str() + at; int n = end - at; at = end + 1;
+      if (n > 3 && L[0] == '"' && L[n - 1] == '[') {                // a board's first line
+        cur = -1;
+        for (int g = 0; g < NG; g++) {
+          char key[32]; int k = snprintf(key, sizeof key, "\"%s." SYNC_GEOM "\":[", GAMES[g].id);
+          if (k == n && !strncmp(L, key, n)) { cur = g; found++; }
+        }
+      } else if (cur >= 0 && n > 30 && !strncmp(L, "{\"tag\":\"", 8)) {
+        const char* sc = (const char*)memmem(L, n, "\"score\":", 8);
+        const char* dv = (const char*)memmem(L, n, "\"dev\":\"", 7);
+        if (!sc || entries[cur] >= 250) continue;
+        int e = entries[cur]++, v = atoi(sc + 8);
+        if (e < ROWS) {
+          for (int i = 0; i < 3; i++) { char ch = L[8 + i]; top[cur][e].tag[i] = (ch >= 'A' && ch <= 'Z') ? ch : '?'; }
+          top[cur][e].tag[3] = 0; top[cur][e].score = v;
+        }
+        if (dv && dev[0] && dv + 7 + 12 <= L + n && !strncmp(dv + 7, dev, 12)) { myRank[cur] = e + 1; myScore[cur] = v; }
+      } else if (n >= 1 && L[0] == ']') cur = -1;
+    }
+    return found;
+  }
+
+  // ---- the Score Sync screen ----
+  enum : uint8_t { PH_MENU, PH_SEND, PH_DONE };
+  uint8_t phase = PH_MENU; uint32_t doneT0 = 0, autoAfter = 0;
+  bool autoMode = false, runAuto = false; int backTo = SCR_MENU;   // autoMode: the main loop asks for a send. runAuto: this visit is that send
+  char itemBuf[2][20]; const char* items[5];
+  void done(const char* a, const char* b) { oledMsg2(a, b); phase = PH_DONE; doneT0 = millis(); }
+  // a game ended with a new best: send it when the menu comes back (the main loop asks this)
+  bool autoDue() {
+    return on && tag[0] && WiFi.status() == WL_CONNECTED && (int32_t)(millis() - autoAfter) >= 0 && anyPending();
+  }
+  void startSend() { oledMsg2("SCORE SYNC", "sending your best scores"); strip.clear(); strip.show(); phase = PH_SEND; }
+  void enter() {
+    runAuto = autoMode; autoMode = false;
+    if (runAuto) startSend(); else phase = PH_MENU;
+  }
+  void leave() { if (runAuto) { runAuto = false; goScreen(backTo); } else { phase = PH_MENU; listReset(); } }
+  void report(uint8_t r) {
+    // never send in a loop: after a refusal wait an hour, after no answer (or an answer that left something waiting) 15 minutes
+    autoAfter = millis() + (r == SR_REFUSED ? 3600000UL : (r == SR_OK && !anyPending()) ? 0UL : 900000UL);
+    if (r == SR_OK) {
+      int best = -1;                                // the game with the best rank
+      for (int g = 0; g < NG; g++) if (wasSent[g] && rank[g] > 0 && (best < 0 || rank[g] < rank[best])) best = g;
+      char b[70];
+      if (best >= 0 && nSent == 1) snprintf(b, sizeof b, "%s: rank %d of %d", GAMES[best].title, rank[best], boardN[best]);
+      else if (best >= 0)          snprintf(b, sizeof b, "%d scores. %s: rank %d of %d", nSent, GAMES[best].title, rank[best], boardN[best]);
+      else if (nSent == 1)         snprintf(b, sizeof b, "not in the top 20 yet");
+      else                         snprintf(b, sizeof b, "%d scores. none in the top 20 yet", nSent);
+      cue(CUE_SUCCESS, 990, 150);
+      done("SCORES SENT", b);
+    }
+    else if (r == SR_NOTHING) done("NOTHING NEW", "your best scores are already sent");
+    else if (r == SR_NO_WIFI) done("NO WIFI", "run WiFi Setup first");
+    else if (r == SR_REFUSED) { cue(CUE_ERROR, 200, 200); done("NOT ACCEPTED", refusal); }
+    else if (r == SR_KEY)     done("SYNC ERROR", "could not sign the scores");
+    else if (runAuto)        leave();               // no answer after a game: say nothing, try again later
+    else                     done("NOT SENT", "no answer. try again later");
+  }
+  void tick(uint32_t now) {
+    if (phase == PH_SEND) { report(send()); return; }
+    if (phase == PH_DONE) { if (now - doneT0 >= 3500) leave(); return; }
+    snprintf(itemBuf[0], sizeof itemBuf[0], "Sync: %s", on ? "On" : "Off");
+    snprintf(itemBuf[1], sizeof itemBuf[1], "Tag: %s", tag[0] ? tag : "(none)");
+    items[0] = itemBuf[0]; items[1] = itemBuf[1]; items[2] = "Send Now"; items[3] = "Leaderboard"; items[4] = "< Back";
+    int pick = listMenu(now, "SCORE SYNC", items, 5);
+    if (pick == 0) {
+      if (on) { on = false; saveState(); }
+      else if (!tag[0]) { wantOn = true; tagEntry = true; goScreen(SCR_NAMETYPE); }   // a tag first
+      else if (ensureKey()) { on = true; saveState(); }
+      else done("SYNC ERROR", "could not make this device's key");
+    }
+    else if (pick == 1) { wantOn = false; tagEntry = true; goScreen(SCR_NAMETYPE); }
+    else if (pick == 2) {
+      if (!on) done("SYNC IS OFF", "turn it on first");
+      else if (WiFi.status() != WL_CONNECTED) done("NO WIFI", "run WiFi Setup first");
+      else if (!anyPending()) done("NOTHING NEW", "your best scores are already sent");
+      else startSend();
+    }
+    else if (pick == 3) goScreen(SCR_BOARD);
+    else if (pick == 4) goScreen(SCR_ONLINE);
+  }
+
+  // ---- the Leaderboard screen: roll to change the game, lift the ball to leave ----
+  namespace board {
+    bool loaded = false, failed = false, shown = false; int game = -1, drawn = -2; uint32_t failT0 = 0, lastFrame = 0;
+    void enter() { loaded = failed = shown = false; game = -1; drawn = -2; lastFrame = 0; }
+    void draw(int g) {
+      char line[26], sc[14];
+      oled.clearBuffer();
+      oled.setFont(u8g2_font_6x10_tr); oCenter(GAMES[g].title, 9);
+      oled.drawHLine(0, 11, 128);
+      int n = entries[g] < ROWS ? entries[g] : ROWS;
+      if (!n) oCenter("no scores yet", 34);
+      for (int i = 0; i < n; i++) {
+        bool mineBelow = i == ROWS - 1 && myRank[g] > ROWS;        // this device is further down: show it in the last row
+        int r = mineBelow ? myRank[g] : i + 1;
+        fmtScore(sc, sizeof sc, g, mineBelow ? myScore[g] : top[g][i].score);
+        snprintf(line, sizeof line, "%c%2d %s %12s", r == myRank[g] ? '>' : ' ', r, mineBelow ? tag : top[g][i].tag, sc);
+        oled.drawStr(4, 22 + 10 * i, line);
+      }
+      oled.setFont(u8g2_font_5x7_tr); oCenter("roll: games   lift: leave", 63);
+      oled.sendBuffer();
+    }
+    void tick(uint32_t now) {
+      if (failed) { if (now - failT0 >= 3500) goScreen(SCR_SYNC); return; }
+      if (!shown) {                                  // show "loading" before the download holds the loop
+        shown = true;
+        if (WiFi.status() != WL_CONNECTED) { oledMsg2("NO WIFI", "run WiFi Setup first"); failed = true; failT0 = now; return; }
+        oledMsg2("LEADERBOARD", "loading the scores");
+        return;
+      }
+      if (!loaded) {
+        String text;
+        guardPause(true); int code = fw::httpGetText(SYNC_BOARDS, text, 60000); guardPause(false);
+        if (code != 200 || text.indexOf("\"boards\"") < 0) { oledMsg2("NOT LOADED", "no answer. try again later"); failed = true; failT0 = millis(); return; }
+        readBoards(text);
+        loaded = true;
+      }
+      int g = present ? hoverWithHyst(game, (float)NUM_LEDS / NG, NG) : game;
+      if (g < 0) g = 0;
+      game = g;
+      if (game != drawn) { if (drawn >= 0) cue(CUE_HOVER, 1568, 10); drawn = game; draw(game); }
+      if (now - lastFrame >= 25) {
+        lastFrame = now; strip.clear();
+        for (int i = 0; i < NG; i++) {
+          int a, b; menuSegment(i, NG, a, b); if (i < NG - 1) b--;
+          fillLeds(a, b, strip.gamma32(i == game ? 0x00C8C8 : entries[i] ? 0x004878 : 0x3A3A3A));   // this game, a board with scores, an empty board
+        }
+        ballGlow(0xFFFFFF, 1.2f);
+        strip.show();
+      }
+    }
+  }
+}
+
 namespace nameEntry {
   const char* const GROUPS[8] = {"DONE", "DELETE", "ABCDEFG", "HIJKLMN", "OPQRSTU", "VWXYZ01", "2345678", "9 - space"};
   const char* const GCHARS[6] = {"ABCDEFG", "HIJKLMN", "OPQRSTU", "VWXYZ01", "2345678", "9- "};
-  char buf[16]; int len, group;
+  // v9.1.0: the same screen types the Score Sync tag: three letters, A to Z
+  const char* const TGROUPS[6] = {"DONE", "DELETE", "ABCDEFG", "HIJKLMN", "OPQRSTU", "VWXYZ"};
+  const char* const TCHARS[4] = {"ABCDEFG", "HIJKLMN", "OPQRSTU", "VWXYZ"};
+  char buf[16]; int len, group; bool forTag = false;
   char itemBuf[8][8]; const char* itemPtr[8]; char title[26];
-  void enter() { buf[0] = 0; len = 0; group = -1; }
+  void enter() { buf[0] = 0; len = 0; group = -1; forTag = scoresync::tagEntry; scoresync::tagEntry = false; }
   void tick(uint32_t now) {
-    snprintf(title, sizeof title, "name: %s_", buf);
+    const int maxLen = forTag ? 3 : 15;
+    const char* const* chars = forTag ? TCHARS : GCHARS;
+    snprintf(title, sizeof title, forTag ? "tag: %s_" : "name: %s_", buf);
     menuDwellMs = 1000;
     if (group < 0) {
-      int pick = listMenu(now, title, GROUPS, 8);
+      int pick = forTag ? listMenu(now, title, TGROUPS, 6) : listMenu(now, title, GROUPS, 8);
       if (pick == 0) {
+        if (forTag) { if (len == 3) scoresync::setTag(buf); else scoresync::wantOn = false; goScreen(SCR_SYNC); return; }
         if (len) { strncpy(cfg.name, buf, sizeof(cfg.name) - 1); cfg.name[15] = 0; cfgSave(); }
         goScreen(SCR_SETTINGS);
       } else if (pick == 1) { if (len) buf[--len] = 0; }
       else if (pick >= 2) {
         group = pick - 2;
-        int n = strlen(GCHARS[group]);
+        int n = strlen(chars[group]);
         for (int i = 0; i < n; i++) {
-          char c = GCHARS[group][i];
+          char c = chars[group][i];
           if (c == ' ') strcpy(itemBuf[i], "space"); else { itemBuf[i][0] = c; itemBuf[i][1] = 0; }
           itemPtr[i] = itemBuf[i];
         }
         strcpy(itemBuf[n], "< back"); itemPtr[n] = itemBuf[n];
       }
     } else {
-      int n = strlen(GCHARS[group]);
+      int n = strlen(chars[group]);
       int pick = listMenu(now, title, itemPtr, n + 1);
       if (pick >= 0) {
-        if (pick < n && len < 15) { buf[len++] = GCHARS[group][pick]; buf[len] = 0; }
+        if (pick < n && len < maxLen) { buf[len++] = chars[group][pick]; buf[len] = 0; }
         group = -1;
       }
     }
@@ -5391,7 +5827,7 @@ const char* const SCREEN_NAMES[] = {"menu", "games", "Lumen Chase", "Lava", "Tra
   "Summit Putt", "Quick Draw", "Rainbow", "Settings", "Brightness", "Volume",
   "Tools", "Calibrate", "Rail Check", "Contact Meter", "Reset Scores", "confirm",
   "Device Name", "name entry", "WiFi setup", "Update", "About", "charging",
-  "Recall", "Online", "Rear Strip", "WiFi Status"};
+  "Recall", "Online", "Rear Strip", "WiFi Status", "Score Sync", "Leaderboard"};
 static_assert(sizeof(SCREEN_NAMES) / sizeof(SCREEN_NAMES[0]) == SCR_COUNT, "one name per screen");
 const char* scrName(uint8_t s) {
   return s < sizeof(SCREEN_NAMES) / sizeof(SCREEN_NAMES[0]) ? SCREEN_NAMES[s] : "?";
@@ -5538,6 +5974,7 @@ void setup() {
   xTaskCreatePinnedToCore(guardTask, "guard", 4096, nullptr, 5, nullptr, 0);
   randomSeed(esp_random());
   cfgLoad();
+  scoresync::load();                 // v9.1.0
   rails::load();
   chase::loadHigh();
   cfg.bright = clampBright(cfg.bright); strip.setBrightness(cfg.bright);
@@ -5609,6 +6046,10 @@ void loop() {
       keyTestRequest = false;
       Serial.printf("\n>> update key self-test: %s\n", fw::fwSelfTest() ? "PASS - updates signed with the TiltRail key will be accepted" : "FAIL - this firmware would refuse every update");
     }
+    if (syncTestRequest) {                         // v9.1.0: 'K' - can this firmware make a key pair and sign?
+      syncTestRequest = false;
+      Serial.printf("\n>> score sync signing self-test: %s\n", fw::syncSelfTest() ? "PASS" : "FAIL - Score Sync can not sign on this board");
+    }
     if (eraseRequest) {
       eraseRequest = false; rails::eraseAll(); rails::evaluate(sTop);
       Serial.println("\n>> every rail calibration erased");
@@ -5639,6 +6080,10 @@ void loop() {
       jingleDown(); goScreen(SCR_MENU);
     }
 
+    // v9.1.0: back at a menu with a new best score and Score Sync on: send it first
+    if (!scrEntered && (scr == SCR_MENU || scr == SCR_GAMES) && scoresync::autoDue()) {
+      scoresync::backTo = scr; scoresync::autoMode = true; goScreen(SCR_SYNC);
+    }
     if (!scrEntered) {
       scrEntered = true; listReset();
       if (scr != SCR_MENU) attract::on = false;
@@ -5670,6 +6115,8 @@ void loop() {
           break; }
         case SCR_UPDATE:   upd::enter();    break;
         case SCR_NETSTAT:  netstat::enter(); break;
+        case SCR_SYNC:     scoresync::enter(); break;
+        case SCR_BOARD:    scoresync::board::enter(); break;
         default: break;
       }
       now = millis();     // an enter() can draw, play a jingle or use the network: the screen's
@@ -5745,11 +6192,12 @@ void loop() {
       break; }
 
     case SCR_ONLINE: {                             // v9.0.0: everything that needs the internet
-      int pick = listMenu(now, "ONLINE", ONLINE_ITEMS, 4);
+      int pick = listMenu(now, "ONLINE", ONLINE_ITEMS, 5);
       if (pick == 0) goScreen(SCR_WIFI);
       else if (pick == 1) goScreen(SCR_NETSTAT);
       else if (pick == 2) goScreen(SCR_UPDATE);
-      else if (pick == 3) goScreen(SCR_SETTINGS);
+      else if (pick == 3) goScreen(SCR_SYNC);
+      else if (pick == 4) goScreen(SCR_SETTINGS);
       break; }
 
     case SCR_REAR: {                               // v9.0.0: the rear strip, shown live as the ball hovers
@@ -5824,6 +6272,8 @@ void loop() {
 
     case SCR_UPDATE: upd::tick(now); break;
     case SCR_NETSTAT: netstat::tick(now); break;
+    case SCR_SYNC:  scoresync::tick(now); break;
+    case SCR_BOARD: scoresync::board::tick(now); break;
 
     case SCR_ABOUT: {
       static uint32_t lastAbout = 0, lfA = 0;
