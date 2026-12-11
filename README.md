@@ -10,6 +10,8 @@ TiltRail is a handheld electronic balance game. A steel ball rolls on two 3D-pri
 
 There's no camera and no row of sensors watching the ball: the 3D-printed rails *are* the sensor. They're printed in conductive plastic, and the steel ball connects them like the wiper in a volume knob, so the voltage on one rail tells exactly where the ball is. The method is published in [Ball-Sweep Rails](https://github.com/Andy-Hale/ball-sweep-rails).
 
+![The steel ball joins the two rails like the wiper of a potentiometer](docs/images/how-it-senses.png)
+
 ## Games
 
 - **Lumen Chase** (1 player): Roll the ball into the lit section and hold it there for a second to score. Sections get smaller and worth more points as the 70-second clock runs down!
