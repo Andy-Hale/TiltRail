@@ -1,6 +1,6 @@
 # TiltRail
 
-A handheld electronic balance game. A steel ball rolls on two 3D-printed rails that sense its position. LEDs beside the rails and a small screen turn that into games. You play by tilting.
+A handheld electronic balance game. A steel ball rolls on two 3D-printed rails that sense its position. LEDs beside the rails and a small screen turn that into games. You play by holding the handle at each end and tilting the system to roll the ball.
 
 ![A TiltRail G2 with its steel ball](docs/images/tiltrail-g2.jpg)
 
