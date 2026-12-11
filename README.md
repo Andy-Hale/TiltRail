@@ -1,10 +1,23 @@
 # TiltRail
 
-A handheld electronic balance game. A steel ball rolls on two 3D-printed rails that sense its position. LEDs beside the rails and a small screen turn that into games. You play by holding the handle at each end and tilting the system to roll the ball.
+It is a handheld electronic balance game. A steel ball rolls on two 3D-printed rails that sense its position. LEDs beside the rails and a small screen turn that into games. You play by holding the handle at each end and tilting the system to roll the ball.
 
 ![A TiltRail G2 with its steel ball](docs/images/tiltrail-g2.jpg)
 
-**Status:** testing. The G2 (buzzer version of TiltRail) hardware is roughly finalized. TiltRail OS v9.0.0 incorporates many new features, passes its simulator tests, and hardware testing is in progress.
+**Status:** The G2 (buzzer version of TiltRail) hardware is complete and is fun to play, but the buzzer audio is a bit unpleasant. The E2 (speaker version of TiltRail) prototype is being developed and built. TiltRail OS v9.0.0 was recently developed to support both versions. My goal is to finish E2 hardware development soon, so that I can produce several E2 as holiday gifts.
+
+## What makes TiltRail special?
+There is no camera or row of sensors to judge the ball's position, the 3D printed rails ARE the sensor. 
+
+## Games
+- Lumen Chase: Move the ball to an illuminated section of track and dwell within it to earn points. Sections get smaller and worth more points as the timer ticks away!
+- Lava: Keep the ball away from the lava! The track lights up red/orange in molten areas, and stays green or unlit in safe areas.
+- Music: Each section of the track plays a note. Move the ball to the illuminated notes at the right time to play a song.
+- Summit Putt: Move the ball to a graceful stop in the middle of an illuminated section of rail. Passing the center incurs strokes, so this game is about smooth control instead of speed!
+- Recall: Sections of the rail illuminate in order. Move the ball to the same locations, in the same order, without guidance. Each round, onbe additional section is added.
+- Tracer: Record a ball movement pattern, pass the TiltRail rig to your buddy, and the LED's play back your recording. Can your buddy match it? Score based on quality of tracing!
+- Quick Draw: Hold the rail absolutely still, as soon as one side lights up, get the ball there as fast as possible!
+- Rainbow Play: It's all about vibes and colors! There's no goal or scoring, just roll the ball for a light and sound show.
 
 ## What is here
 
