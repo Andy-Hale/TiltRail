@@ -78,6 +78,15 @@ Tools are listed on the first page of the [assembly guide](https://andy-hale.git
 | Kapton tape | 1 roll |  | Two layers under the board, and to tape it down | [Amazon: UistMek polyimide tape, 1/2 in x 108 ft, 2 rolls](https://www.amazon.com/dp/B0G53HBWSY) |
 | PVC heat-shrink, 40 mm flat | 80 mm | MECCANIXITY | Not a ready-cut 35 mm wrap | [Amazon: MECCANIXITY 25 mm dia (40 mm flat), 2.5 m](https://www.amazon.com/dp/B0GKPQ4YDB) |
 
+## Battery pack, no-welder option
+
+Instead of every battery pack part above. How to fit the plug: [No spot welder?](README.md#no-spot-welder)
+
+| Part | Qty | Spec or file | Note | Where to get it |
+|---|---|---|---|---|
+| KeepPower P2150R 1S1P custom-wired pack, 21700 | 1 | 5,000 mAh, protected, 15 A; 74.5 x 21.6 mm; wires attached | Solder on the XT30 one wire at a time | [Illumn](https://www.illumn.com/21700-keeppower-p2150r-custom-wired-5000mah-high-discharge-protected-battery-pack.html) |
+| XT30U female connector | 1 | The female half; the board has the male | Thin heat-shrink on each joint | [Amazon: MADCATZ XT30U, 5 pairs](https://www.amazon.com/dp/B0DB5DPDB8) |
+
 ## Lead parts
 
 | Part | Qty | Spec or file | Note | Where to get it |

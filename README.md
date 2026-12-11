@@ -37,8 +37,8 @@ There's no camera and no row of sensors watching the ball: the 3D-printed rails 
 A G2 is a big project. Check these first:
 
 - **A large printer that prints two materials at once.** The rail module is one print: conductive PLA rails inside an HTPLA body, on a bed of about 300 × 280 mm. Most hobby printers are 256 mm or smaller. The other parts fit on about 250 × 250 mm.
-- **A battery spot welder.** The 21700 battery pack is welded, so no soldering iron ever touches the cell.
-- **A board order.** JLCPCB makes and assembles the board. Five boards cost about $220–250 in total (November 2026), so about $45–50 each. Share an order with friends or your makerspace.
+- **A battery spot welder, or a ready-wired pack.** The guide's battery pack is spot-welded, so no soldering iron ever touches the cell. No welder? Buy a protected pack with its wires already attached and solder on an XT30 plug: see [No spot welder?](hardware/G2/README.md#no-spot-welder)
+- **A board order.** JLCPCB makes and assembles the board. Delivered to Oregon in November 2026, 5 boards cost about $391 ($78 each) and 10 about $527 ($53 each). Sharing an order with friends or your makerspace saves a lot ([prices](hardware/pcb/jlcpcb/ORDERING.md#5-what-it-should-cost)).
 - **Time.** About 38 hours of printing plus the handles, and about 9 hours of hands-on work spread over at least two days, for glue to cure.
 - **Skills.** Soldering small wires, pressing in heat-set inserts, crimping JST connectors and spot welding.
 - **Battery care.** Build the pack on a non-flammable surface, and never charge a damaged or swollen cell.

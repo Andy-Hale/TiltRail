@@ -131,7 +131,21 @@ these yourself:
 - **The side-entry connectors `J2`, `J3`, `J10`, `J11` and the XT30 `J7`**: each one's opening
   faces the nearest board edge.
 
-## 5. What it should cost (November 2026 prices, 5 boards)
+## 5. What it should cost
+
+Cost per board, delivered to Oregon, as worked out for an order of 10 in November 2026:
+
+| Boards | Each | Total |
+|---|---|---|
+| 2 | $153 | $307 |
+| 5 | $78 | $391 |
+| 10 | $53 | $527 |
+| 20 | $39 | $778 |
+| 30 | $34 | $1,006 |
+| 100 | $24 | $2,401 |
+| 1,000 | $18 | $17,880 |
+
+Where the money goes on an order of 5. These figures leave out import duty and tax:
 
 | | |
 |---|---|
