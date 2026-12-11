@@ -4,7 +4,7 @@ A handheld electronic balance game. A steel ball rolls on two 3D-printed rails t
 
 ![A TiltRail G2 with its steel ball](docs/images/tiltrail-g2.jpg)
 
-**Status:** testing. The G2 (buzzer version of TiltRail) hardware is roughly finalized. iltRail OS v9.0.0 incorporates many new features, passes its simulator tests, and hardware testing is in progress.
+**Status:** testing. The G2 (buzzer version of TiltRail) hardware is roughly finalized. TiltRail OS v9.0.0 incorporates many new features, passes its simulator tests, and hardware testing is in progress.
 
 ## What is here
 
