@@ -57,7 +57,7 @@ If the ball or rails get dirty (especially finger oils or dust), the ball detect
 - Interface sounds on speaker devices: the "Zen" set of [UI SFX](https://uisfx.com), public domain (CC0).
 - The 3D view in the assembly guide uses [three.js](https://threejs.org) (MIT).
 
-## Licence
+## License
 
 | Content | Licence | File |
 |---|---|---|
