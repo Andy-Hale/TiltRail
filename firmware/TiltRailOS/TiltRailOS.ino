@@ -1,18 +1,19 @@
 // ============================================================================
-// TILTRAIL OS v9.1.0 — the rail is the input, the OLED is the context,
+// TILTRAIL OS v9.2.0 — the rail is the input, the OLED is the context,
 // the LEDs guide the hand. The operating system of TiltRail, a handheld electronic
 // balance game system: a real ball on sensing rails, with light and sound.
 // (The OS was called LumenOS up to v8.0.0. The game Lumen Chase keeps its name.)
 //
 // github.com/Andy-Hale/TiltRail   (the sensing method: github.com/Andy-Hale/ball-sweep-rails)
 //
-// MENUS (v9.1.0)
-//   Main      Games · Rainbow Play · Settings · About
-//   Games     Lumen Chase · Lava · Music · Summit Putt · Recall (1 player)
-//             Tracer · Quick Draw (2 players, pass the rig)
-//   Settings  Brightness · Volume · Tools · Device Name · Rear Strip · Online
-//   Online    WiFi Setup · WiFi Status · Check Update · Score Sync
-//   Tools     Calibrate · Rail Check · Contact Meter · Undo Calibrate · Reset Scores
+// MENUS (v9.2.0) - no list has more than 6 items
+//   Main        Games · Leaderboard · Settings · About
+//   Games       Lumen Chase · Lava · Recall · Summit Putt · More Games
+//   More Games  Music · Tracer · Quick Draw (2 players, pass the rig) · Rainbow Play
+//   Settings    Brightness · Volume · Online · Device · Tools
+//   Online      WiFi Setup · WiFi Status · Check Update · Score Sync
+//   Device      Device Name · Rear Strip
+//   Tools       Calibrate · Rail Check · Contact Meter · Undo Calibrate · Reset Scores
 //
 // UNIVERSAL GESTURES
 //   Menus: the ball's position hovers an item (its LED segment glows); hold ~2.5 s to select.
@@ -41,6 +42,15 @@
 //   still works), PSRAM "OPI PSRAM". First flash over the native USB port.
 // LIBRARIES: U8g2 only. The strips use the ESP-IDF RMT driver built into the core
 // (v7.5.2; no NeoPixel library).
+//
+// v9.2.0 MENUS (11 Dec 2026) - from Andy's first day with Score Sync on the G2:
+//   - New rule: no list has more than 6 items (with slightly dirty rails, 7 or 8 were hard
+//     to pick from). Games, Settings, Reset Scores and Music's song list are split
+//   - Main menu: Leaderboard takes the place of Rainbow Play, which moves to More Games
+//   - Typing a name or a tag was very hard: the letter lists had 8 items, picked after
+//     1.0 s, and the letters list carried on the dwell of the group just picked. Now the
+//     groups have 5 letters on two pages, and every list has the menus' own timing
+//   - Menus pick after 3.0 s on an item (it was 2.5 s)
 //
 // v9.1.0 SCORE SYNC (11 Dec 2026) - backlog F3, high scores to and from GitHub:
 //   - Settings > Online > Score Sync. Off until the owner turns it on and picks a 3-letter
@@ -263,7 +273,7 @@
 #endif
 
 const char* OS_NAME    = "TiltRail OS";   // v8.0.1: shown at boot, on the main menu and in About
-#define FW_NUMBER "v9.1.0"
+#define FW_NUMBER "v9.2.0"
 // A handheld names itself (boot screen, About, console) and takes only its own file from an
 // update (FW_DEVICE picks its entry in the release's manifest; see UPDATES further down).
 // The number alone is read when Check Update compares versions.
@@ -1940,7 +1950,8 @@ enum Screen { SCR_MENU, SCR_GAMES, SCR_CHASE, SCR_LAVA, SCR_TRACER, SCR_MUSIC,
               SCR_NAME, SCR_NAMETYPE, SCR_WIFI, SCR_UPDATE, SCR_ABOUT, SCR_CHARGE,
               SCR_RECALL, SCR_ONLINE, SCR_REAR,                       // v9.0.0
               SCR_NETSTAT,                                            // v9.0.1
-              SCR_SYNC, SCR_BOARD, SCR_COUNT };                       // v9.1.0
+              SCR_SYNC, SCR_BOARD,                                    // v9.1.0
+              SCR_DEVICE, SCR_COUNT };                                // v9.2.0
 Screen scr = SCR_MENU;
 bool scrEntered = false;            // set false on transitions; screens init on first tick
 // (int parameter on purpose: the IDE auto-prototypes functions at the top of the
@@ -2007,7 +2018,7 @@ void introCard(const char* title, const char* how, uint8_t ps) {
 //     longer picks whatever happens to be under a ball nobody has moved yet.
 //   - A screen can add an icon beside the hovered item (menuIcon) and a line of its own
 //     in place of the title (menuTop), and can shorten the dwell (menuDwellMs).
-const uint32_t MENU_DWELL_MS = 2500;        // long enough to actually READ the hovered item first
+const uint32_t MENU_DWELL_MS = 3000;        // long enough to actually READ the hovered item first (v9.2.0: 3.0 s, it was 2.5 s)
 const uint32_t MENU_GRACE_MS = 1200;
 // v8.1.0: an item left for another item for less than MENU_KEEP_MS keeps its dwell: coming
 // back carries on from where it stopped. (On rails that need a wipe the reading flicks to
@@ -3418,7 +3429,11 @@ namespace music {
     {"Hot Cross Buns", HCB, sizeof(HCB) / sizeof(Nt), 250}, {"Mary's Lamb", MRY, sizeof(MRY) / sizeof(Nt), 215},
     {"Twinkle", TWK, sizeof(TWK) / sizeof(Nt), 230},        {"Ode to Joy", ODE, sizeof(ODE) / sizeof(Nt), 240},
     {"London Bridge", LBR, sizeof(LBR) / sizeof(Nt), 220},  {"Jingle Bells", JNG, sizeof(JNG) / sizeof(Nt), 200}};
-  const char* const SONG_ITEMS[NSONG + 1] = {"Hot Cross Buns", "Mary's Lamb", "Twinkle", "Ode to Joy", "London Bridge", "Jingle Bells", "< Back"};
+  // v9.2.0: two pages, so that no list has more than 6 items
+  const char* const SONG_ITEMS1[6] = {"Hot Cross Buns", "Mary's Lamb", "Twinkle", "Ode to Joy", "More Songs", "< Back"};
+  const char* const SONG_ITEMS2[3] = {"London Bridge", "Jingle Bells", "< Back"};
+  static_assert(NSONG == 6, "the two song pages hold 4 + 2 songs");
+  uint8_t songPage = 0;
   const char* const MODE_ITEMS[4] = {"Play Along", "Echo", "Rhythm", "< Back"};
   const char* const MODE_HOW[3] = {"roll to the bright key. no hurry",
                                    "watch, then copy it. 3 strikes = out",
@@ -3519,7 +3534,8 @@ namespace music {
     static const char* const T[4] = {"the song waits", "copy it from memory", "keep up with it", ""};
     return T[i < 4 ? i : 3];
   }
-  const char* songTop(int i) {
+  const char* songTop(int item) {
+    int i = songPage ? (item < 2 ? 4 + item : NSONG) : (item < 4 ? item : NSONG);   // the item's song
     if (i >= NSONG) return "";
     if (!bestOf[i]) return "not played yet";
     if (mode == MD_ALONG) { char t[8]; fmtTime(t, sizeof t, bestOf[i]); snprintf(topBuf, sizeof topBuf, "best time %s", t); }
@@ -3657,16 +3673,23 @@ namespace music {
       int pick = listMenu(now, "MUSIC", MODE_ITEMS, 4);
       if (pick == 3) { goScreen(SCR_GAMES); break; }
       if (pick >= 0) {
-        mode = (uint8_t)pick; st = M_SONG; listReset();
+        mode = (uint8_t)pick; st = M_SONG; songPage = 0; listReset();
         for (int i = 0; i < NSONG; i++) bestOf[i] = bestGet(mode, i);
       }
       break; }
 
     case M_SONG: {
       menuTop = songTop;
-      int pick = listMenu(now, "pick a song", SONG_ITEMS, NSONG + 1);
-      if (pick == NSONG) { st = M_MODE; listReset(); break; }
-      if (pick >= 0) startSong(pick, now);
+      if (!songPage) {
+        int pick = listMenu(now, "pick a song", SONG_ITEMS1, 6);
+        if (pick == 5) { st = M_MODE; listReset(); }
+        else if (pick == 4) { songPage = 1; listReset(); }
+        else if (pick >= 0) startSong(pick, now);
+      } else {
+        int pick = listMenu(now, "more songs", SONG_ITEMS2, 3);
+        if (pick == 2) { songPage = 0; listReset(); }
+        else if (pick >= 0) startSong(4 + pick, now);
+      }
       break; }
 
     case M_INTRO: {                                       // the how-to card, while the keys light up one by one
@@ -4829,33 +4852,46 @@ namespace recall {
 // v8.0.0 (tally #10): the main menu is four wide items. Calibrate and Rail Check live in
 // Settings > Tools with Reset Scores, one level further from small hands. No list has
 // more than 7 items, so every item's LED segment stays wider than the ball (4.2 LEDs).
-const char* MENU_ITEMS[]  = {"Games", "Rainbow Play", "Settings", "About"};
-// v9.0.0: Recall joins the games (8 items: 5.4 LEDs each). Settings keeps 7 items: WiFi Setup
-// and Check Update moved into Online, which made room for Rear Strip.
-const int N_GAMES = 8;
-const char* GAMES_ITEMS[] = {"Lumen Chase", "Lava", "Music", "Summit Putt", "Recall", "Tracer", "Quick Draw", "< Back"};
-const uint8_t GAME_STYLE[] = {PS_SOLO, PS_SOLO, PS_SOLO, PS_SOLO, PS_SOLO, PS_TURNS, PS_TURNS, PS_NONE};
-const char* SET_ITEMS[]   = {"Brightness", "Volume", "Tools", "Device Name", "Rear Strip", "Online", "< Back"};
+// v9.2.0: NO LIST HAS MORE THAN 6 ITEMS (7.2 LEDs each). Longer lists are split in two pages.
+const char* MENU_ITEMS[]  = {"Games", "Leaderboard", "Settings", "About"};
+const int N_GAMES = 6, N_GAMES2 = 5;
+const char* GAMES_ITEMS[]  = {"Lumen Chase", "Lava", "Recall", "Summit Putt", "More Games", "< Back"};
+const char* GAMES2_ITEMS[] = {"Music", "Tracer", "Quick Draw", "Rainbow Play", "< Back"};
+const uint8_t GAME_STYLE[]  = {PS_SOLO, PS_SOLO, PS_SOLO, PS_SOLO, PS_NONE, PS_NONE};
+const uint8_t GAME2_STYLE[] = {PS_SOLO, PS_TURNS, PS_TURNS, PS_NONE, PS_NONE};
+uint8_t gamesPage = 0;                   // 0 = Games, 1 = More Games. A game that ends comes back to its own page
+const char* SET_ITEMS[]   = {"Brightness", "Volume", "Online", "Device", "Tools", "< Back"};
 const char* ONLINE_ITEMS[] = {"WiFi Setup", "WiFi Status", "Check Update", "Score Sync", "< Back"};   // v9.0.1: WiFi Status. v9.1.0: Score Sync
+const char* DEVICE_ITEMS[] = {"Device Name", "Rear Strip", "< Back"};   // v9.2.0
 const char* REAR_ITEMS[]  = {"Mirror", "Off"};
 const char* TOOLS_ITEMS[] = {"Calibrate", "Rail Check", "Contact Meter", "Undo Calibrate", "Reset Scores", "< Back"};   // v8.1.0: 6 items
-const char* RESET_ITEMS[] = {"Lumen Chase", "Lava", "Tracer", "Music", "Summit Putt", "Recall", "All games", "< Back"};
+const char* RESET_ITEMS[]  = {"Lumen Chase", "Lava", "Recall", "Summit Putt", "More", "< Back"};
+const char* RESET2_ITEMS[] = {"Music", "Tracer", "All games", "< Back"};
+const int8_t RESET_ARG[]  = {0, 1, 5, 4};        // the item's number for resetScores()
+const int8_t RESET2_ARG[] = {3, 2, 6};
+uint8_t resetPage = 0;
 const char* BR_ITEMS[]    = {"Night", "Dim", "Low", "Medium", "High", "Blazing"};
 const uint8_t BR_VALS[]   = {10, 20, 40, 60, 100, 160};      // "Blazing" is held to BRIGHT_MAX by clampBright()
 const char* VOL_ITEMS[]   = {"Mute", "Whisper", "Quiet", "Normal", "Loud"};
 const char* NAME_ITEMS[]  = {"Random Name", "Type Custom", "Keep Current", "< Back"};
+// v9.2.0: the rule, checked by the compiler. (Music's song lists and the name entry's lists are declared with their sizes.)
+const int MENU_MAX_ITEMS = 6;
+#define MENU_FITS(a) static_assert(sizeof(a) / sizeof(a[0]) <= MENU_MAX_ITEMS, #a " has more than 6 items")
+MENU_FITS(MENU_ITEMS); MENU_FITS(GAMES_ITEMS); MENU_FITS(GAMES2_ITEMS); MENU_FITS(SET_ITEMS); MENU_FITS(ONLINE_ITEMS); MENU_FITS(DEVICE_ITEMS);
+MENU_FITS(REAR_ITEMS); MENU_FITS(TOOLS_ITEMS); MENU_FITS(RESET_ITEMS); MENU_FITS(RESET2_ITEMS); MENU_FITS(BR_ITEMS); MENU_FITS(VOL_ITEMS); MENU_FITS(NAME_ITEMS);
 const char* ADJ[] = {"TURBO","ZIPPY","PIXEL","ROLLY","MAGNA","SPARK","QUARK","GONZO","PLASMA","VOLT","COMET","LUCKY"};
 const char* NOUN[] = {"OTTER","BADGER","FALCON","MARBLE","WOMBAT","PHOTON","GECKO","YETI","DYNAMO","ORBIT","PINION","NEWTON"};
 
-void gamesIcon(int item, int x, int y) { if (item < N_GAMES) drawStyleIcon(GAME_STYLE[item], x, y); }
-const char* gamesTop(int item) { return item < N_GAMES ? PS_LINE[GAME_STYLE[item]] : ""; }
+uint8_t gameStyle(int item) { return gamesPage ? (item < N_GAMES2 ? GAME2_STYLE[item] : (uint8_t)PS_NONE) : (item < N_GAMES ? GAME_STYLE[item] : (uint8_t)PS_NONE); }
+void gamesIcon(int item, int x, int y) { drawStyleIcon(gameStyle(item), x, y); }
+const char* gamesTop(int item) { return PS_LINE[gameStyle(item)]; }
 const char* rearTop(int item) { return item == 0 ? "same as the front" : item == 1 ? "dark: saves battery" : ""; }
 // main-menu pictures, for players who can't read yet
 void mainIcon(int item, int x, int y) {
   if (item == 0) {                         // Games: a ball on the rails
     oled.drawDisc(x + 9, y + 4, 4); oled.drawHLine(x, y + 9, 19); oled.drawHLine(x, y + 10, 19);
-  } else if (item == 1) {                  // Rainbow Play: three arcs
-    for (int r = 4; r <= 10; r += 3) oled.drawCircle(x + 9, y + 10, r, U8G2_DRAW_UPPER_LEFT | U8G2_DRAW_UPPER_RIGHT);
+  } else if (item == 1) {                  // Leaderboard: a winners' stand
+    oled.drawBox(x + 1, y + 5, 5, 6); oled.drawBox(x + 7, y + 1, 5, 10); oled.drawBox(x + 13, y + 7, 5, 4);
   } else if (item == 2) {                  // Settings: a gear
     oled.drawCircle(x + 9, y + 5, 3);
     oled.drawVLine(x + 9, y, 2); oled.drawVLine(x + 9, y + 9, 2); oled.drawHLine(x + 4, y + 5, 2); oled.drawHLine(x + 13, y + 5, 2);
@@ -5104,7 +5140,7 @@ namespace scoresync {
   enum : uint8_t { PH_MENU, PH_SEND, PH_DONE };
   uint8_t phase = PH_MENU; uint32_t doneT0 = 0, autoAfter = 0;
   bool autoMode = false, runAuto = false; int backTo = SCR_MENU;   // autoMode: the main loop asks for a send. runAuto: this visit is that send
-  char itemBuf[2][20]; const char* items[5];
+  char itemBuf[2][20]; const char* items[4];
   void done(const char* a, const char* b) { oledMsg2(a, b); phase = PH_DONE; doneT0 = millis(); }
   // a game ended with a new best: send it when the menu comes back (the main loop asks this)
   bool autoDue() {
@@ -5142,8 +5178,8 @@ namespace scoresync {
     if (phase == PH_DONE) { if (now - doneT0 >= 3500) leave(); return; }
     snprintf(itemBuf[0], sizeof itemBuf[0], "Sync: %s", on ? "On" : "Off");
     snprintf(itemBuf[1], sizeof itemBuf[1], "Tag: %s", tag[0] ? tag : "(none)");
-    items[0] = itemBuf[0]; items[1] = itemBuf[1]; items[2] = "Send Now"; items[3] = "Leaderboard"; items[4] = "< Back";
-    int pick = listMenu(now, "SCORE SYNC", items, 5);
+    items[0] = itemBuf[0]; items[1] = itemBuf[1]; items[2] = "Send Now"; items[3] = "< Back";   // v9.2.0: Leaderboard is on the main menu
+    int pick = listMenu(now, "SCORE SYNC", items, 4);
     if (pick == 0) {
       if (on) { on = false; saveState(); }
       else if (!tag[0]) { wantOn = true; tagEntry = true; goScreen(SCR_NAMETYPE); }   // a tag first
@@ -5157,8 +5193,7 @@ namespace scoresync {
       else if (!anyPending()) done("NOTHING NEW", "your best scores are already sent");
       else startSend();
     }
-    else if (pick == 3) goScreen(SCR_BOARD);
-    else if (pick == 4) goScreen(SCR_ONLINE);
+    else if (pick == 3) goScreen(SCR_ONLINE);
   }
 
   // ---- the Leaderboard screen: roll to change the game, lift the ball to leave ----
@@ -5183,7 +5218,7 @@ namespace scoresync {
       oled.sendBuffer();
     }
     void tick(uint32_t now) {
-      if (failed) { if (now - failT0 >= 3500) goScreen(SCR_SYNC); return; }
+      if (failed) { if (now - failT0 >= 3500) goScreen(SCR_MENU); return; }
       if (!shown) {                                  // show "loading" before the download holds the loop
         shown = true;
         if (WiFi.status() != WL_CONNECTED) { oledMsg2("NO WIFI", "run WiFi Setup first"); failed = true; failT0 = now; return; }
@@ -5214,44 +5249,57 @@ namespace scoresync {
   }
 }
 
+// ============================================================================
+// TYPING A NAME OR A TAG (v9.2.0: lists of at most 6 items, with the menus' own timing)
+// ============================================================================
+// Two list menus: pick a group of up to 5 letters, then the letter. The groups are on two
+// pages ("More"), so no list has more than 6 items:
+//   name:  ABCDE · FGHIJ · KLMNO · PQRST · More · DONE     UVWXY · Z0123 · 45678 · 9 - space · DELETE · < Back
+//   tag:   ABCDE · FGHIJ · KLMNO · PQRST · More · DONE     UVWXY · Z · DELETE · < Back
+// Before v9.2.0 the lists had up to 8 items and picked after 1.0 s, and the letters list
+// carried on the dwell of the group just picked. Andy found it "wildly difficult": it
+// picked a group, and then that group's first letter, before he could move the ball away.
+// Now every list starts fresh (listReset: the pause on entry, then the full MENU_DWELL_MS).
 namespace nameEntry {
-  const char* const GROUPS[8] = {"DONE", "DELETE", "ABCDEFG", "HIJKLMN", "OPQRSTU", "VWXYZ01", "2345678", "9 - space"};
-  const char* const GCHARS[6] = {"ABCDEFG", "HIJKLMN", "OPQRSTU", "VWXYZ01", "2345678", "9- "};
-  // v9.1.0: the same screen types the Score Sync tag: three letters, A to Z
-  const char* const TGROUPS[6] = {"DONE", "DELETE", "ABCDEFG", "HIJKLMN", "OPQRSTU", "VWXYZ"};
-  const char* const TCHARS[4] = {"ABCDEFG", "HIJKLMN", "OPQRSTU", "VWXYZ"};
-  char buf[16]; int len, group; bool forTag = false;
-  char itemBuf[8][8]; const char* itemPtr[8]; char title[26];
-  void enter() { buf[0] = 0; len = 0; group = -1; forTag = scoresync::tagEntry; scoresync::tagEntry = false; }
+  const char* const NAME_P1[6] = {"ABCDE", "FGHIJ", "KLMNO", "PQRST", "More", "DONE"};
+  const char* const NAME_P2[6] = {"UVWXY", "Z0123", "45678", "9 - space", "DELETE", "< Back"};
+  const char* const TAG_P1[6]  = {"ABCDE", "FGHIJ", "KLMNO", "PQRST", "More", "DONE"};
+  const char* const TAG_P2[4]  = {"UVWXY", "Z", "DELETE", "< Back"};
+  char buf[16]; int len; uint8_t page; const char* grp; bool forTag = false;   // grp: the letters of the open group, or nullptr
+  char itemBuf[6][8]; const char* itemPtr[6]; char title[26];
+  const char* groupChars(const char* item) { return !strcmp(item, "9 - space") ? "9- " : item; }
+  void enter() { buf[0] = 0; len = 0; page = 0; grp = nullptr; forTag = scoresync::tagEntry; scoresync::tagEntry = false; }
+  void add(char c) { if (len < (forTag ? 3 : 15)) { buf[len++] = c; buf[len] = 0; } }
   void tick(uint32_t now) {
-    const int maxLen = forTag ? 3 : 15;
-    const char* const* chars = forTag ? TCHARS : GCHARS;
     snprintf(title, sizeof title, forTag ? "tag: %s_" : "name: %s_", buf);
-    menuDwellMs = 1000;
-    if (group < 0) {
-      int pick = forTag ? listMenu(now, title, TGROUPS, 6) : listMenu(now, title, GROUPS, 8);
-      if (pick == 0) {
+    if (!grp) {
+      const char* const* items = page ? (forTag ? TAG_P2 : NAME_P2) : (forTag ? TAG_P1 : NAME_P1);
+      int pick = listMenu(now, title, items, page ? (forTag ? 4 : 6) : 6);
+      if (pick < 0) return;
+      const char* w = items[pick];
+      if (!strcmp(w, "DONE")) {
         if (forTag) { if (len == 3) scoresync::setTag(buf); else scoresync::wantOn = false; goScreen(SCR_SYNC); return; }
         if (len) { strncpy(cfg.name, buf, sizeof(cfg.name) - 1); cfg.name[15] = 0; cfgSave(); }
-        goScreen(SCR_SETTINGS);
-      } else if (pick == 1) { if (len) buf[--len] = 0; }
-      else if (pick >= 2) {
-        group = pick - 2;
-        int n = strlen(chars[group]);
+        goScreen(SCR_DEVICE);
+      }
+      else if (!strcmp(w, "More")) { page = 1; listReset(); }
+      else if (!strcmp(w, "< Back")) { page = 0; listReset(); }
+      else if (!strcmp(w, "DELETE")) { if (len) buf[--len] = 0; listReset(); }
+      else {
+        const char* cs = groupChars(w);
+        int n = strlen(cs);
+        if (n == 1) { add(cs[0]); page = 0; listReset(); return; }               // a group of one letter (Z)
         for (int i = 0; i < n; i++) {
-          char c = chars[group][i];
-          if (c == ' ') strcpy(itemBuf[i], "space"); else { itemBuf[i][0] = c; itemBuf[i][1] = 0; }
+          if (cs[i] == ' ') strcpy(itemBuf[i], "space"); else { itemBuf[i][0] = cs[i]; itemBuf[i][1] = 0; }
           itemPtr[i] = itemBuf[i];
         }
         strcpy(itemBuf[n], "< back"); itemPtr[n] = itemBuf[n];
+        grp = cs; listReset();
       }
     } else {
-      int n = strlen(chars[group]);
+      int n = strlen(grp);
       int pick = listMenu(now, title, itemPtr, n + 1);
-      if (pick >= 0) {
-        if (pick < n && len < maxLen) { buf[len++] = chars[group][pick]; buf[len] = 0; }
-        group = -1;
-      }
+      if (pick >= 0) { if (pick < n) add(grp[pick]); grp = nullptr; page = 0; listReset(); }
     }
   }
 }
@@ -5827,7 +5875,7 @@ const char* const SCREEN_NAMES[] = {"menu", "games", "Lumen Chase", "Lava", "Tra
   "Summit Putt", "Quick Draw", "Rainbow", "Settings", "Brightness", "Volume",
   "Tools", "Calibrate", "Rail Check", "Contact Meter", "Reset Scores", "confirm",
   "Device Name", "name entry", "WiFi setup", "Update", "About", "charging",
-  "Recall", "Online", "Rear Strip", "WiFi Status", "Score Sync", "Leaderboard"};
+  "Recall", "Online", "Rear Strip", "WiFi Status", "Score Sync", "Leaderboard", "Device"};
 static_assert(sizeof(SCREEN_NAMES) / sizeof(SCREEN_NAMES[0]) == SCR_COUNT, "one name per screen");
 const char* scrName(uint8_t s) {
   return s < sizeof(SCREEN_NAMES) / sizeof(SCREEN_NAMES[0]) ? SCREEN_NAMES[s] : "?";
@@ -6146,23 +6194,30 @@ void loop() {
       }
       menuIcon = mainIcon;
       int pick = listMenu(now, OS_NAME, MENU_ITEMS, 4);
-      if (pick == 0) goScreen(SCR_GAMES);
-      else if (pick == 1) goScreen(SCR_RAINBOW);
+      if (pick == 0) { gamesPage = 0; goScreen(SCR_GAMES); }
+      else if (pick == 1) goScreen(SCR_BOARD);          // v9.2.0: the leaderboard (Rainbow Play is in More Games)
       else if (pick == 2) goScreen(SCR_SETTINGS);
       else if (pick == 3) goScreen(SCR_ABOUT);
       break; }
 
     case SCR_GAMES: {
       menuIcon = gamesIcon; menuTop = gamesTop;
-      int pick = listMenu(now, "GAMES", GAMES_ITEMS, N_GAMES);
-      if (pick == 0) goScreen(SCR_CHASE);
-      else if (pick == 1) goScreen(SCR_LAVA);
-      else if (pick == 2) goScreen(SCR_MUSIC);
-      else if (pick == 3) goScreen(SCR_SUMMIT);
-      else if (pick == 4) goScreen(SCR_RECALL);
-      else if (pick == 5) goScreen(SCR_TRACER);
-      else if (pick == 6) goScreen(SCR_DRAW);
-      else if (pick == 7) goScreen(SCR_MENU);
+      if (!gamesPage) {
+        int pick = listMenu(now, "GAMES", GAMES_ITEMS, N_GAMES);
+        if (pick == 0) goScreen(SCR_CHASE);
+        else if (pick == 1) goScreen(SCR_LAVA);
+        else if (pick == 2) goScreen(SCR_RECALL);
+        else if (pick == 3) goScreen(SCR_SUMMIT);
+        else if (pick == 4) { gamesPage = 1; listReset(); }
+        else if (pick == 5) goScreen(SCR_MENU);
+      } else {
+        int pick = listMenu(now, "MORE GAMES", GAMES2_ITEMS, N_GAMES2);
+        if (pick == 0) goScreen(SCR_MUSIC);
+        else if (pick == 1) goScreen(SCR_TRACER);
+        else if (pick == 2) goScreen(SCR_DRAW);
+        else if (pick == 3) goScreen(SCR_RAINBOW);
+        else if (pick == 4) { gamesPage = 0; listReset(); }
+      }
       break; }
 
     case SCR_RECALL: recall::tick(now); break;
@@ -6181,14 +6236,20 @@ void loop() {
     case SCR_CHARGE:  chargeui::tick(now); break;
 
     case SCR_SETTINGS: {
-      int pick = listMenu(now, "SETTINGS", SET_ITEMS, 7);
+      int pick = listMenu(now, "SETTINGS", SET_ITEMS, 6);
       if (pick == 0) goScreen(SCR_BRIGHT);
       else if (pick == 1) goScreen(SCR_VOLUME);
-      else if (pick == 2) goScreen(SCR_TOOLS);
-      else if (pick == 3) goScreen(SCR_NAME);
-      else if (pick == 4) goScreen(SCR_REAR);
-      else if (pick == 5) goScreen(SCR_ONLINE);
-      else if (pick == 6) goScreen(SCR_MENU);
+      else if (pick == 2) goScreen(SCR_ONLINE);
+      else if (pick == 3) goScreen(SCR_DEVICE);
+      else if (pick == 4) goScreen(SCR_TOOLS);
+      else if (pick == 5) goScreen(SCR_MENU);
+      break; }
+
+    case SCR_DEVICE: {                             // v9.2.0: the device's name and its rear strip
+      int pick = listMenu(now, "DEVICE", DEVICE_ITEMS, 3);
+      if (pick == 0) goScreen(SCR_NAME);
+      else if (pick == 1) goScreen(SCR_REAR);
+      else if (pick == 2) goScreen(SCR_SETTINGS);
       break; }
 
     case SCR_ONLINE: {                             // v9.0.0: everything that needs the internet
@@ -6207,7 +6268,7 @@ void loop() {
       if (pick >= 0) {
         cfg.rearOff = (pick == 1) ? 1 : 0; cfgSave();
         cue(cfg.rearOff ? CUE_OFF : CUE_ON);
-        goScreen(SCR_SETTINGS);
+        goScreen(SCR_DEVICE);
       }
       break; }
 
@@ -6220,14 +6281,21 @@ void loop() {
         if (rails::canUndo()) confirm::ask(confirm::A_UNDO_CAL, 0, "UNDO CALIBRATE?", "use the one before", false, SCR_TOOLS);
         else { oledMsg2("NOTHING TO UNDO", "no earlier calibration for these rails"); cue(CUE_ERROR, 300, 150); delay(1600); }
       }
-      else if (pick == 4) goScreen(SCR_RESET);
+      else if (pick == 4) { resetPage = 0; goScreen(SCR_RESET); }
       else if (pick == 5) goScreen(SCR_SETTINGS);
       break; }
 
     case SCR_RESET: {                              // v8.0.0 (tally #7): one game at a time, then the two-step check
-      int pick = listMenu(now, "RESET WHICH SCORES?", RESET_ITEMS, 8);
-      if (pick == 7) goScreen(SCR_TOOLS);
-      else if (pick >= 0) confirm::ask(confirm::A_RESET, pick, "RESET SCORES?", RESET_ITEMS[pick], true, SCR_TOOLS);
+      if (!resetPage) {
+        int pick = listMenu(now, "RESET WHICH SCORES?", RESET_ITEMS, 6);
+        if (pick == 5) goScreen(SCR_TOOLS);
+        else if (pick == 4) { resetPage = 1; listReset(); }
+        else if (pick >= 0) confirm::ask(confirm::A_RESET, RESET_ARG[pick], "RESET SCORES?", RESET_ITEMS[pick], true, SCR_TOOLS);
+      } else {
+        int pick = listMenu(now, "RESET WHICH SCORES?", RESET2_ITEMS, 4);
+        if (pick == 3) { resetPage = 0; listReset(); }
+        else if (pick >= 0) confirm::ask(confirm::A_RESET, RESET2_ARG[pick], "RESET SCORES?", RESET2_ITEMS[pick], true, SCR_TOOLS);
+      }
       break; }
 
     case SCR_BRIGHT: {
@@ -6260,7 +6328,7 @@ void loop() {
         cfg.name[15] = 0; cfgSave();
       }
       else if (pick == 1) goScreen(SCR_NAMETYPE);
-      else if (pick == 2 || pick == 3) goScreen(SCR_SETTINGS);
+      else if (pick == 2 || pick == 3) goScreen(SCR_DEVICE);
       break; }
 
     case SCR_NAMETYPE: nameEntry::tick(now); break;
