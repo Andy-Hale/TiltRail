@@ -25,9 +25,7 @@
 // WIRELESS
 //   First boot: Settings > WiFi Setup starts an access point "TILTRAIL-SETUP";
 //   join it with a phone, browse to 192.168.4.1, enter your WiFi credentials.
-//   After that the device joins WiFi at boot and ArduinoOTA is live: the
-//   Arduino IDE shows a NETWORK PORT (Tools > Port > "<name> at 192.168.x.x")
-//   and you flash over the air. USB is only needed for this first flash.
+//   After that the device joins WiFi at boot, for Check Update and Score Sync.
 //
 //   Settings > Online > Check Update (v9.0.0) reads manifest.json from the latest release
 //   of github.com/Andy-Hale/TiltRail. If the release is newer, it downloads this device's
@@ -38,8 +36,8 @@
 //
 // BOARD (v7.5.0 - the TiltRail board, ESP32-S3 N16R8):
 //   Board "ESP32S3 Dev Module", USB CDC On Boot "Enabled", Flash Size "16MB (128Mb)",
-//   Partition Scheme "16M Flash (3MB APP/9.9MB FATFS)" (two 3 MB app slots, so OTA
-//   still works), PSRAM "OPI PSRAM". First flash over the native USB port.
+//   Partition Scheme "16M Flash (3MB APP/9.9MB FATFS)" (two 3 MB app slots, so Check
+//   Update can work), PSRAM "OPI PSRAM". Flash it over the native USB port.
 // LIBRARIES: U8g2 only. The strips use the ESP-IDF RMT driver built into the core
 // (v7.5.2; no NeoPixel library).
 //
@@ -266,7 +264,6 @@
 #include <WiFiClientSecure.h>
 #include <WebServer.h>
 #include <HTTPClient.h>
-#include <ArduinoOTA.h>
 #if !DEVICE_G2
 #include <ESP_I2S.h>               // the speaker amp's I2S link; a G2 has no speaker
 #include "src/zen_sounds.h"        // v9.0.0: the interface sounds (UI SFX "Zen", public domain)
@@ -316,10 +313,10 @@ const int AMP_SD    = 18;   // MAX98357 SD: LOW = shut down, INPUT = play. Never
 // ---- v7.5.2 hang guard: where the main loop is right now ----
 // Kept in RTC memory, which a restart or a crash leaves alone (a power cycle doesn't),
 // so the next boot can say where the loop was when it stopped.
-enum : uint8_t { CR_BOOT, CR_IDLE, CR_SENSE, CR_BATT, CR_CONSOLE, CR_SLEEP, CR_SOUND, CR_NET,
+enum : uint8_t { CR_BOOT, CR_IDLE, CR_SENSE, CR_BATT, CR_CONSOLE, CR_SLEEP, CR_SOUND,
                  CR_APP, CR_LEDS, CR_OLED, CR_SAVE, CR_COUNT };
 const char* const CR_NAME[CR_COUNT] = {"startup", "loop idle", "rail sensing", "battery",
-  "console", "sleep", "sound", "WiFi/OTA", "app logic", "LED strips", "OLED", "flash save"};
+  "console", "sleep", "sound", "app logic", "LED strips", "OLED", "flash save"};
 const uint32_t HANG_MAGIC = 0x4C554D32;           // "LUM2"
 RTC_NOINIT_ATTR volatile uint8_t crumb;           // what the loop is doing (CR_...)
 RTC_NOINIT_ATTR volatile uint8_t crumbScr;        // on which screen
@@ -562,6 +559,8 @@ struct Cfg {
   uint8_t rearOff = 0;             // v9.0.0: 1 = the rear strip stays dark (Settings > Rear Strip)
 } cfg;
 uint8_t volIdx() { return cfg.volume < VOL_STEPS ? cfg.volume : VOL_STEPS - 1; }
+// The strips get the chosen brightness, or the most the battery and the 5 V supply allow right now.
+void applyBrightness() { strip.setBrightness(clampBright(cfg.bright)); }
 
 void cfgLoad() {
   prefs.begin("cfg", false);
@@ -656,7 +655,7 @@ namespace batt {
     // v7.5.0 low battery: under 3.30 V cap the brightness, so a sagging cell keeps the
     // boost's input in range (back at 3.40 V). Under 3.00 V for 10 s, loop() shuts down.
     bool lb = lowBatt ? (vFilt < 3.40f) : (vFilt < 3.30f);
-    if (lb != lowBatt) { lowBatt = lb; strip.setBrightness(clampBright(cfg.bright)); }
+    if (lb != lowBatt) { lowBatt = lb; applyBrightness(); }
     if (vFilt < 3.00f) { if (!emptyT0) emptyT0 = now; } else emptyT0 = 0;
   }
 }
@@ -1280,7 +1279,7 @@ namespace bench {
     int phase = el / 2000;
     if (phase >= 10) {
       ledTest = false;
-      strip.setBrightness(clampBright(cfg.bright)); strip.clear(); strip.show();
+      applyBrightness(); strip.clear(); strip.show();
       double m0 = ltN[0] ? ltSum[0] / ltN[0] : 0, m1 = ltN[1] ? ltSum[1] / ltN[1] : 0;
       double v0 = ltN[0] ? ltSum2[0] / ltN[0] - m0 * m0 : 0, v1 = ltN[1] ? ltSum2[1] / ltN[1] - m1 * m1 : 0;
       Serial.printf(">> dark   P=%7.3f  sd=%5.3f px  (n=%lu)\n", m0, v0 > 0 ? sqrt(v0) : 0.0, (unsigned long)ltN[0]);
@@ -1732,6 +1731,8 @@ void noteHz(float hz, uint16_t ms, float gain) {
 void ampEnable(bool) { pinMode(AMP_SD, OUTPUT); digitalWrite(AMP_SD, LOW); }
 #endif  // DEVICE_G2
 
+void applyVolume() { ampEnable(busOn && cfg.volume > 0); }
+
 // ---- v9.0.0: CUES - the interface sounds, by what they mean ----
 // A speaker build plays the cue's sample (UI SFX "Zen"). A G2 has only its buzzer, so
 // there a cue is the beep the caller passes along (fq, ms): exactly the sound that
@@ -1871,7 +1872,7 @@ namespace power {
     uint32_t t0 = millis();
     while (millis() - t0 < 100) strip.show();
     busOn = true;
-    ampEnable(cfg.volume > 0);
+    applyVolume();
   }
   void busOff() {
     if (!busOn) { digitalWrite(BOOST_EN, LOW); return; }     // v8.0.0: already off (the charge screen)
@@ -1964,7 +1965,9 @@ bool scrEntered = false;            // set false on transitions; screens init on
 const uint32_t ABSENT_EXIT_MS = 4000;
 uint8_t driftEvents = 0; bool driftAsked = false;   // readings past an end stop (see driftWatch)
 uint32_t absentT0 = 0, absentHoldUntil = 0;
+void (*onLeave)() = nullptr;        // a screen with something to put back sets this when it opens
 void goScreen(int s) {
+  if (onLeave) { void (*tidyUp)() = onLeave; onLeave = nullptr; tidyUp(); }
   scr = (Screen)s; scrEntered = false; absentHoldUntil = 0;
   strip.setRearMode(cfg.rearOff ? DualStrip::REAR_OFF : DualStrip::REAR_MIRROR);   // v9.0.0: a game's own rear picture ends with its screen
   strip.clear();
@@ -3896,15 +3899,16 @@ namespace calib {
   float lastC, acc, cA, cB, oldA, oldB; uint32_t mvAcc; int nAcc;
   uint16_t oldPresent, mvA, mvB, lowMv, topAtCal; char warn[64];
 
-  void begin(bool force, int backTo) { forced = force; backScr = backTo; fails = 0; goScreen(SCR_CAL); }
+  void begin(bool force, int backTo) { goScreen(SCR_CAL); forced = force; backScr = backTo; fails = 0; }
   void toEnd(CS which, uint32_t now) { st = which; t0 = now; stableT0 = 0; hintMid = false; lastOled = 0; }
+  // put the calibration back as it was (leaving without saving)
+  void leave() { if (!saved) { calA = oldA; calB = oldB; presentMv = oldPresent; } forced = false; }
   void enter() {
+    onLeave = leave;
     st = WHY; t0 = millis(); saved = false; lastFrame = lastOled = 0;
     oldA = calA; oldB = calB; oldPresent = presentMv;
     oledMsg2("CALIBRATE", !forced ? "two quick steps" : rails::firstEver ? "first run: two quick steps" : "new rails: two quick steps");
   }
-  // put the calibration back as it was (leaving without saving)
-  void leave() { if (!saved) { calA = oldA; calB = oldB; presentMv = oldPresent; } forced = false; }
 
   void finish(const char* a, const char* b, int next) {
     st = DONE; t0 = millis(); doneScr = next;
@@ -4266,25 +4270,17 @@ namespace meter {
 }
 
 // ============================================================================
-// WiFi + OTA plumbing
+// WIFI SETUP - Settings > Online > WiFi Setup
 // ============================================================================
-WebServer server(80);
-bool apMode = false, otaReady = false;
-
+// Join the saved network, if there is one. Connecting goes on in the background.
 void wifiTryConnect() {
   if (!cfg.ssid[0]) return;
+  char host[sizeof cfg.name];                      // a network allows letters, digits and hyphens: "MY RAIL" joins as MY-RAIL
+  snprintf(host, sizeof host, "%s", cfg.name);
+  for (char* c = host; *c; c++) if (!isalnum((unsigned char)*c)) *c = '-';
   WiFi.mode(WIFI_STA);
-  WiFi.setHostname(cfg.name);
+  WiFi.setHostname(host);
   WiFi.begin(cfg.ssid, cfg.pass);
-}
-void otaStart() {
-  if (otaReady || WiFi.status() != WL_CONNECTED) return;
-  ArduinoOTA.setHostname(cfg.name);
-  ArduinoOTA.onStart([]() { guardPause(true); oledMsg2("OTA UPDATE", "receiving firmware..."); strip.clear(); strip.show(); });
-  ArduinoOTA.onEnd([]()   { oledMsg2("OTA UPDATE", "done - rebooting"); });
-  ArduinoOTA.onError([](ota_error_t e) { (void)e; guardPause(false); });
-  ArduinoOTA.begin();
-  otaReady = true;
 }
 // ---- v9.0.1: the WiFi Setup page, made for a phone ----
 // "viewport" tells the phone that the page is as wide as its screen. Without that line a
@@ -4306,27 +4302,74 @@ void otaStart() {
 const char WIFI_PAGE[] = WIFI_PAGE_HEAD
   "<h1>TiltRail WiFi Setup</h1><form method='POST' action='/save'>"
   "<label for='s'>WiFi name</label>"
-  "<input id='s' name='s' maxlength='32' autocapitalize='none' autocorrect='off' autocomplete='off' spellcheck='false'>"
+  "<input id='s' name='s' required maxlength='32' autocapitalize='none' autocorrect='off' autocomplete='off' spellcheck='false'>"
   "<label for='p'>Password</label>"
-  "<input id='p' name='p' type='password' maxlength='64' autocapitalize='none' autocorrect='off' autocomplete='off' spellcheck='false'>"
+  "<input id='p' name='p' type='password' minlength='8' maxlength='64' autocapitalize='none' autocorrect='off' autocomplete='off' spellcheck='false'>"
   "<label><input type='checkbox' onclick=\"document.getElementById('p').type=this.checked?'text':'password'\">Show password</label>"
   "<input type='submit' value='Save and restart'></form></body></html>";
 const char WIFI_SAVED_PAGE[] = WIFI_PAGE_HEAD
-  "<h1>Saved</h1><p>TiltRail is restarting and will join your WiFi.</p><p>You can close this page.</p></body></html>";
+  "<h1>Saved</h1><p>TiltRail is restarting. Its screen then shows whether it could join your WiFi.</p><p>You can close this page.</p></body></html>";
 
-void apPortal() {
-  apMode = true;
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP("TILTRAIL-SETUP");
-  server.on("/", []() { server.send(200, "text/html", WIFI_PAGE); });
-  server.on("/save", HTTP_POST, []() {
-    strncpy(cfg.ssid, server.arg("s").c_str(), sizeof(cfg.ssid) - 1);
-    strncpy(cfg.pass, server.arg("p").c_str(), sizeof(cfg.pass) - 1);
+// TiltRail opens a network of its own, TILTRAIL-SETUP. A phone joins it, opens 192.168.4.1
+// and fills in the page above. After the restart WiFi Status says whether the login works.
+namespace wifiSetup {
+  const uint32_t OPEN_MS = 10UL * 60UL * 1000UL;     // anyone nearby can join TILTRAIL-SETUP, so it closes by itself
+  const uint32_t SHOW_STATUS = 0x57494649;           // "WIFI"
+  RTC_NOINIT_ATTR uint32_t afterRestart;             // (a restart leaves it alone) SHOW_STATUS: open WiFi Status
+  WebServer server(80);
+  bool open = false;
+  uint32_t openT0, savedT0, lastDraw;
+
+  void sendForm() { server.send(200, "text/html", WIFI_PAGE); }
+  void save() {
+    String name = server.arg("s"), password = server.arg("p");
+    bool tooShort = password.length() > 0 && password.length() < 8;       // (an open network has no password)
+    if (!name.length() || tooShort) { sendForm(); return; }               // the page refuses these too
+    snprintf(cfg.ssid, sizeof cfg.ssid, "%s", name.c_str());
+    snprintf(cfg.pass, sizeof cfg.pass, "%s", password.c_str());
     cfgSave();
     server.send(200, "text/html", WIFI_SAVED_PAGE);
-    delay(800); ESP.restart();
-  });
-  server.begin();
+    savedT0 = millis();
+    oledMsg2("SAVED", "restarting to join your WiFi");
+  }
+  void close() {
+    server.stop();
+    WiFi.softAPdisconnect(true);
+    open = false;
+    wifiTryConnect();
+  }
+  void enter() {
+    static bool pagesReady = false;
+    if (!pagesReady) { server.on("/", sendForm); server.on("/save", HTTP_POST, save); pagesReady = true; }
+    open = true; openT0 = millis(); savedT0 = lastDraw = 0;
+    onLeave = close;
+    WiFi.mode(WIFI_AP);
+    WiFi.softAP("TILTRAIL-SETUP");
+    server.begin();
+  }
+  void tick(uint32_t now) {
+    server.handleClient();
+    if (savedT0) {
+      if (millis() - savedT0 >= 800) { afterRestart = SHOW_STATUS; ESP.restart(); }       // (the phone has its page by now)
+      return;
+    }
+    if (now - openT0 >= OPEN_MS) { goScreen(SCR_ONLINE); return; }
+    bool phone = WiFi.softAPgetStationNum() > 0;
+    if (phone) absentHoldUntil = now + 2000;         // somebody is typing: TiltRail can be put down without its ball
+    if (lastDraw && now - lastDraw < 500) return;
+    lastDraw = now;
+    oled.clearBuffer();
+    oled.setFont(u8g2_font_6x10_tr);
+    oCenter("WIFI SETUP", 12);
+    oCenter(phone ? "phone connected" : "join: TILTRAIL-SETUP", 30);
+    oCenter("open: 192.168.4.1", 46);
+    oled.setFont(u8g2_font_5x7_tr);
+    oCenter(phone ? "you can put TiltRail down" : "lift the ball to cancel", 62);
+    oled.sendBuffer();
+    strip.show();
+  }
+  // setup() asks this once: did WiFi Setup restart the device?
+  bool justSaved() { bool yes = afterRestart == SHOW_STATUS; afterRestart = 0; return yes; }
 }
 
 // ---- GitHub self-update ----
@@ -4411,20 +4454,49 @@ enum : uint8_t { UPD_OK, UPD_NO_NET, UPD_NONE, UPD_BAD_MANIFEST, UPD_NOT_FOR_DEV
 // trial runs: tell the core that this sketch confirms a new firmware itself
 extern "C" bool verifyRollbackLater() { return true; }   // (a C function in the core, declared weak there)
 namespace fw {
+// Takes a reply as text, up to `room` characters: a bad server can't fill the memory.
+class LimitedText : public Stream {
+public:
+  LimitedText(String& text, size_t room) : text(text), room(room) {}
+  size_t write(const uint8_t* data, size_t n) override {
+    if (n > room || !text.concat((const char*)data, n)) return 0;
+    room -= n;
+    return n;
+  }
+  size_t write(uint8_t c) override { return write(&c, 1); }
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+private:
+  String& text; size_t room;
+};
+// Every HTTPS request is one of these, so each one gives up in good time. (Left alone, a
+// secure connection on bad WiFi waits two minutes, and the whole device waits with it.)
+// The certificate isn't checked: updates are signed, scores are signed, and the rest is public.
+struct HttpsRequest {
+  WiFiClientSecure tls;
+  HTTPClient http;
+  bool begin(const char* url) {
+    tls.setInsecure();
+    tls.setHandshakeTimeout(10);       // seconds
+    http.setConnectTimeout(6000);
+    http.setTimeout(12000);
+    return http.begin(tls, url);
+  }
+  bool readText(String& out, size_t maxLen) {
+    if (http.getSize() > (int)maxLen) return false;
+    LimitedText text(out, maxLen);     // (a reply doesn't always say its size first)
+    return http.writeToStream(&text) >= 0;
+  }
+  ~HttpsRequest() { http.end(); }
+};
 // 200 with the text in `out`, 404 when nothing is published, anything else: no luck
 int httpGetText(const char* url, String& out, int maxLen = 4096) {
-  WiFiClientSecure c; c.setInsecure();
-  HTTPClient http;
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  http.setTimeout(12000);
-  if (!http.begin(c, url)) return -1;
-  int code = http.GET();
-  if (code == 200) {
-    int len = http.getSize();
-    if (len > maxLen) code = -2;             // a manifest is a few hundred bytes
-    else out = http.getString();
-  }
-  http.end();
+  HttpsRequest r;
+  if (!r.begin(url)) return -1;
+  r.http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  int code = r.http.GET();
+  if (code == 200 && !r.readText(out, maxLen)) code = -2;
   return code;
 }
 // Download `url` into the spare app slot, check it, and make it the firmware to start
@@ -4436,19 +4508,17 @@ const char* fwInstall(const char* url, const UpdInfo& u, void (*progress)(uint32
   uint8_t sig[80]; size_t sigLen = 0;
   if (mbedtls_base64_decode(sig, sizeof sig, &sigLen, (const uint8_t*)u.sig.c_str(), u.sig.length()) != 0 || sigLen < 60)
     return "manifest: bad signature";
-  WiFiClientSecure c; c.setInsecure();
-  HTTPClient http;
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  http.setTimeout(15000);
-  if (!http.begin(c, url)) return "could not connect";
-  int code = http.GET();
-  if (code != 200) { http.end(); return code == 404 ? "file not in the release" : "download refused"; }
-  int len = http.getSize();
-  if (len > 0 && (uint32_t)len != u.size) { http.end(); return "file size is wrong"; }
-  if (!Update.begin(u.size)) { http.end(); return "no room for the update"; }
+  HttpsRequest r;
+  if (!r.begin(url)) return "could not connect";
+  r.http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  int code = r.http.GET();
+  if (code != 200) return code == 404 ? "file not in the release" : "download refused";
+  int len = r.http.getSize();
+  if (len > 0 && (uint32_t)len != u.size) return "file size is wrong";
+  if (!Update.begin(u.size)) return "no room for the update";
   mbedtls_sha256_context sh; mbedtls_sha256_init(&sh); mbedtls_sha256_starts(&sh, 0);
   static uint8_t buf[2048];
-  WiFiClient* st = http.getStreamPtr();
+  WiFiClient* st = r.http.getStreamPtr();
   uint32_t got = 0, lastData = millis(), lastShow = 0;
   const char* err = nullptr;
   while (got < u.size) {
@@ -4462,13 +4532,12 @@ const char* fwInstall(const char* url, const UpdInfo& u, void (*progress)(uint32
       got += n; lastData = millis();
       if (progress && millis() - lastShow >= 250) { lastShow = millis(); progress(got, u.size); }
     } else {
-      if (!http.connected() && !st->available()) { err = "connection lost"; break; }
+      if (!r.http.connected() && !st->available()) { err = "connection lost"; break; }
       if (millis() - lastData > 20000) { err = "download stalled"; break; }
       delay(2);
     }
     loopBeatMs = millis();
   }
-  http.end();
   uint8_t hash[32]; mbedtls_sha256_finish(&sh, hash); mbedtls_sha256_free(&sh);
   if (!err && memcmp(hash, want, 32) != 0) err = "file damaged (hash)";
   if (!err) {
@@ -4497,18 +4566,13 @@ bool fwSelfTest() {
   mbedtls_pk_free(&pk);
   return ok;
 }
-// v9.1.0, Score Sync: send a small JSON text, get a small text back. The HTTPS certificate
-// is not checked (as for updates): what is sent is signed, and what comes back is only shown.
+// Score Sync: send a small JSON text, get a small text back.
 int httpPostText(const char* url, const String& body, String& out) {
-  WiFiClientSecure c; c.setInsecure();
-  HTTPClient http;
-  http.setConnectTimeout(6000);
-  http.setTimeout(12000);
-  if (!http.begin(c, url)) return -1;
-  http.addHeader("Content-Type", "application/json");
-  int code = http.POST((uint8_t*)body.c_str(), body.length());
-  if (code > 0) { if (http.getSize() > 2048) code = -2; else out = http.getString(); }
-  http.end();
+  HttpsRequest r;
+  if (!r.begin(url)) return -1;
+  r.http.addHeader("Content-Type", "application/json");
+  int code = r.http.POST((uint8_t*)body.c_str(), body.length());
+  if (code > 0 && !r.readText(out, 2048)) code = -2;
   return code;
 }
 // >>> SYNC CRYPTO  (tests/crypto builds the lines down to the matching mark on a computer, with
@@ -4567,14 +4631,8 @@ bool syncSelfTest() {
 // v9.0.1: does the internet answer right now? One HEAD request to github.com, the only
 // site TiltRail OS talks to. Any HTTP answer counts. It can take a few seconds.
 bool netReachable() {
-  WiFiClientSecure c; c.setInsecure();
-  HTTPClient http;
-  http.setConnectTimeout(5000);
-  http.setTimeout(5000);
-  if (!http.begin(c, "https://github.com/")) return false;
-  int code = http.sendRequest("HEAD");
-  http.end();
-  return code > 0;
+  HttpsRequest r;
+  return r.begin("https://github.com/") && r.http.sendRequest("HEAD") > 0;
 }
 bool fwOnTrial() {
   esp_ota_img_states_t stt;
@@ -5378,6 +5436,13 @@ namespace netstat {
   uint32_t lastDraw = 0, lastCheck = 0, lastFrame = 0, t0 = 0;
 
   const char* signalWord(int rssi) { return rssi >= -60 ? "strong" : rssi >= -72 ? "good" : rssi >= -82 ? "weak" : "poor"; }
+  // why the saved network isn't connected, as far as the ESP32 can tell
+  const char* problem() {
+    int s = WiFi.status();
+    if (s == WL_NO_SSID_AVAIL) return "network not found";
+    if (s == WL_CONNECT_FAILED || s == WL_CONNECTION_LOST) return "wrong password?";
+    return millis() - t0 < 12000 ? "connecting..." : "not connected";
+  }
   void draw(uint32_t now) {
     bool up = WiFi.status() == WL_CONNECTED;
     char name[24], l2[30], l3[30], l4[30];
@@ -5389,7 +5454,7 @@ namespace netstat {
       if (strlen(cfg.ssid) > 21) { name[19] = '.'; name[20] = '.'; }
     }
     if (up) snprintf(l2, sizeof l2, "signal: %s (%d)", signalWord(WiFi.RSSI()), (int)WiFi.RSSI());
-    else    snprintf(l2, sizeof l2, "%s", cfg.ssid[0] ? "not connected" : "use WiFi Setup");
+    else    snprintf(l2, sizeof l2, "%s", cfg.ssid[0] ? problem() : "use WiFi Setup");
     if (!up)          snprintf(l3, sizeof l3, "internet: no");
     else if (net < 0) snprintf(l3, sizeof l3, "internet: checking");
     else              snprintf(l3, sizeof l3, "%s", net ? "internet: yes" : "internet: no");
@@ -5405,6 +5470,7 @@ namespace netstat {
   void enter() { net = -1; shown = false; lastDraw = lastCheck = lastFrame = 0; t0 = millis(); }
   void tick(uint32_t now) {
     bool up = WiFi.status() == WL_CONNECTED;
+    if (present) absentHoldUntil = 0;
     if (!shown) { draw(now); shown = true; lastDraw = now; return; }      // show the screen before the first check
     if (up && (net < 0 || now - lastCheck >= NET_RECHECK_MS)) {
       guardPause(true);
@@ -5896,7 +5962,7 @@ namespace attract {
 // the main loop and the rail sampler are still making progress. If the loop stops for 8 s
 // (or the sampler for 3 s) it notes where the loop was and restarts the ESP32. setup()
 // then shows "RECOVERED" and that place, so a freeze becomes a few-second restart that
-// says what went wrong. OTA, the GitHub update, the WiFi setup page and sleep pause it.
+// says what went wrong. Downloads, WiFi Setup and sleep pause it.
 const uint32_t GUARD_LOOP_MS = 8000, GUARD_SAMPLER_MS = 3000;
 const char* const SCREEN_NAMES[] = {"menu", "games", "Lumen Chase", "Lava", "Tracer", "Music",
   "Summit Putt", "Quick Draw", "Rainbow", "Settings", "Brightness", "Volume",
@@ -5919,7 +5985,7 @@ void guardTask(void*) {
     uint32_t beat = loopBeatMs;
     uint32_t now = millis(), rn = ringN;
     if (rn != lastRing) { lastRing = rn; ringT0 = now; }
-    if (paused || apMode) { ringT0 = now; continue; }
+    if (paused || wifiSetup::open) { ringT0 = now; continue; }
     uint8_t kind = 0;                           // signed differences: a beat newer than now is fine
     if ((int32_t)(now - beat) > (int32_t)GUARD_LOOP_MS) kind = 1;          // the main loop stopped
     else if ((int32_t)(now - ringT0) > (int32_t)GUARD_SAMPLER_MS) kind = 2;  // the sampler stopped
@@ -6055,7 +6121,7 @@ void setup() {
   scoresync::load();                 // v9.1.0
   rails::load();
   chase::loadHigh();
-  cfg.bright = clampBright(cfg.bright); strip.setBrightness(cfg.bright);
+  applyBrightness();
   strip.setRearMode(cfg.rearOff ? DualStrip::REAR_OFF : DualStrip::REAR_MIRROR);
   Wire.begin(PIN_SDA, PIN_SCL);
   oled.begin(); oled.setBusClock(400000);
@@ -6084,7 +6150,9 @@ void setup() {
   listReset();
   sleepmgr::touch(millis());
   bench::help();
+  bool newLogin = wifiSetup::justSaved();
   if (rails::state == rails::ST_NEED_CAL) calib::begin(true, SCR_MENU);
+  else if (newLogin) { goScreen(SCR_NETSTAT); absentHoldUntil = millis() + 60000; }        // the ball may still be off
   else if (wake == ESP_SLEEP_WAKEUP_EXT1 && !present) goScreen(SCR_CHARGE);   // woken by USB being plugged in
   loopBeatMs = millis();
 }
@@ -6113,10 +6181,6 @@ void loop() {
         trialDone = true;
         if (fw::fwOnTrial()) { fw::fwConfirm(); Serial.println("update: this firmware is confirmed"); }
       } }
-    crumb = CR_NET;
-    if (otaReady) ArduinoOTA.handle();
-    else otaStart();
-    if (apMode) server.handleClient();
     crumb = CR_APP;
 
     // console requests (v8.0.0): C = calibrate, X = forget every rail calibration
@@ -6150,12 +6214,6 @@ void loop() {
     else if (now - absentT0 >= ABSENT_EXIT_MS && now >= absentHoldUntil && scr != SCR_MENU &&
              scr != SCR_CHARGE && !(scr == SCR_CAL && calib::forced)) {
       absentT0 = 0; buzzOff(); sfx::stop();
-      if (scr == SCR_WIFI && apMode) {           // abandoning setup: shut the AP down
-        server.stop(); WiFi.softAPdisconnect(true); apMode = false; wifiTryConnect();
-      }
-      if (scr == SCR_CAL) calib::leave();
-      if (scr == SCR_BRIGHT) strip.setBrightness(clampBright(cfg.bright));
-      if (scr == SCR_VOLUME) ampEnable(busOn && cfg.volume > 0);
       jingleDown(); goScreen(SCR_MENU);
     }
 
@@ -6181,17 +6239,9 @@ void loop() {
         case SCR_CONFIRM:  confirm::enter(); break;
         case SCR_CHARGE:   chargeui::enter(); break;
         case SCR_NAMETYPE: nameEntry::enter(); break;
-        case SCR_WIFI: {
-          apPortal();
-          oled.clearBuffer();
-          oled.setFont(u8g2_font_6x10_tr);
-          oCenter("WIFI SETUP", 12);
-          oCenter("join: TILTRAIL-SETUP", 30);
-          oCenter("open: 192.168.4.1", 46);
-          oled.setFont(u8g2_font_5x7_tr);
-          oCenter("lift the ball to cancel", 62);
-          oled.sendBuffer();
-          break; }
+        case SCR_WIFI:     wifiSetup::enter(); break;
+        case SCR_BRIGHT:   onLeave = applyBrightness; break;
+        case SCR_VOLUME:   onLeave = applyVolume; break;
         case SCR_UPDATE:   upd::enter();    break;
         case SCR_NETSTAT:  netstat::enter(); break;
         case SCR_SYNC:     scoresync::enter(); break;
@@ -6333,14 +6383,14 @@ void loop() {
       int pick = listMenu(now, "BRIGHTNESS", BR_ITEMS, 6);
       // live preview: hovering changes brightness immediately
       if (ls.hover >= 0) strip.setBrightness(clampBright(BR_VALS[ls.hover]));
-      if (pick >= 0) { cfg.bright = clampBright(BR_VALS[pick]); strip.setBrightness(cfg.bright); cfgSave(); goScreen(SCR_SETTINGS); }
+      if (pick >= 0) { cfg.bright = BR_VALS[pick]; cfgSave(); goScreen(SCR_SETTINGS); }
       break; }
 
     case SCR_VOLUME: {
       static int heard = -1;
       int pick = listMenu(now, "VOLUME", VOL_ITEMS, VOL_STEPS);
       if (pick >= 0) {
-        cfg.volume = pick; cfgSave(); ampEnable(busOn && cfg.volume > 0); cue(CUE_VOLUME, 880, 120); heard = -1;
+        cfg.volume = pick; cfgSave(); applyVolume(); cue(CUE_VOLUME, 880, 120); heard = -1;
         goScreen(SCR_SETTINGS);
       } else if (ls.hover != heard) {              // v8.0.0: hear each step as the ball reaches it
         heard = ls.hover;
@@ -6364,10 +6414,7 @@ void loop() {
 
     case SCR_NAMETYPE: nameEntry::tick(now); break;
 
-    case SCR_WIFI: {
-      static uint32_t lfW = 0;
-      if (now - lfW >= 25) { lfW = now; strip.show(); }
-      break; }
+    case SCR_WIFI: wifiSetup::tick(now); break;
 
     case SCR_UPDATE: upd::tick(now); break;
     case SCR_NETSTAT: netstat::tick(now); break;

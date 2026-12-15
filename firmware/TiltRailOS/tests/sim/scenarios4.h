@@ -246,7 +246,9 @@ static void sc_wifi_status() {
   check(greenPixels() == 0, "no green signal bar without WiFi");
 
   // a saved network that is out of reach
-  strcpy(cfg.ssid, "Maple Street 5G"); forgetStatusText(); run(1500); snap("wifi status: not connected");
+  strcpy(cfg.ssid, "Maple Street 5G"); forgetStatusText(); run(1500);
+  check(drew("connecting..."), "at first it says that it is connecting");
+  run(12000); snap("wifi status: not connected");
   check(drew("Maple Street 5G") && drew("not connected") && drew("internet: no"), "a saved network that is not in reach");
 
   // connected, and the internet answers

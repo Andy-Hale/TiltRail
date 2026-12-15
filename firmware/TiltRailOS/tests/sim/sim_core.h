@@ -36,7 +36,7 @@ namespace simw {
   double rcLog = 0, seat = 1, rcNow = 7000;           // the contact: its random walk, how settled it is, ohms now
   double vbat = 3.95; bool usb = false, chg = false, chgFault = false;
   bool imuFitted = true; int16_t accel[3] = {0, 0, 16384}; uint8_t imuReg[128];
-  bool wifiUp = false; std::string apName, hostName; std::string latestTag;
+  bool wifiUp = false; int wifiProblem = WL_DISCONNECTED; std::string apName, hostName; std::string latestTag;
   int phones = 0; std::vector<WebPage> webPages; std::map<std::string, std::string> webArgs; std::string webAnswer; bool webUp = false;
   // the phone asks for a page of WiFi Setup; returns what it is sent ("" = no such page)
   std::string webRequest(const char* path, std::map<std::string, std::string> args = {}) {
@@ -238,7 +238,7 @@ namespace simw {
     if (y < 6 || y > 64) { char b[160]; snprintf(b, sizeof b, "%s  [y=%d]", s, y); note("text off screen (y)", b); }
   }
 }
-SimSerial Serial; TwoWire Wire; WiFiClass WiFi; ArduinoOTAClass ArduinoOTA; EspClass ESP;
+SimSerial Serial; TwoWire Wire; WiFiClass WiFi; EspClass ESP;
 uint32_t esp_random() { return (uint32_t)simw::rng(); }
 long random(long lo, long hi) { if (hi <= lo) return lo; return lo + (long)(simw::rng() % (unsigned long)(hi - lo)); }
 esp_reset_reason_t esp_reset_reason() { return simw::wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED ? ESP_RST_POWERON : ESP_RST_DEEPSLEEP; }
@@ -315,6 +315,7 @@ namespace sim {
   double segCenter(int item, int count) { int a, b; menuSegment(item, count, a, b); return (a + b) / 2.0; }
   // roll to a menu item and wait for it to be picked; true if the screen then satisfies `after`
   // v9.2.0: where things are in Settings (6 items)
+  const int SET_IN_MAIN = 2;                           // Settings is the main menu's third item
   enum { SET_BRIGHT = 0, SET_VOLUME = 1, SET_ONLINE = 2, SET_DEVICE = 3, SET_TOOLS = 4, SET_BACK = 5, SET_N = 6 };
   bool pick(int item, int count, const std::function<bool()>& after, uint32_t timeoutMs = 9000) {
     goTo(segCenter(item, count));

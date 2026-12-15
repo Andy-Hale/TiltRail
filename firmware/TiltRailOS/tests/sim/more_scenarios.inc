@@ -48,3 +48,5 @@
     {"chase_lift", sc_chase_lift},
     {"summit_edge", sc_summit_edge},
     {"quickdraw_lift", sc_quickdraw_lift},
+    {"wifi_setup", sc_wifi_setup},
+    {"brightness_low_battery", sc_brightness_low_battery},
