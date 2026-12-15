@@ -8,7 +8,7 @@ TiltRail is a handheld electronic balance game. A steel ball rolls on two 3D-pri
 
 ## What makes TiltRail special?
 
-There's no camera and no row of sensors watching the ball: the 3D-printed rails *are* the sensor. They're printed in conductive plastic, and the steel ball connects them like the wiper in a volume knob, so the voltage on one rail tells exactly where the ball is. The method is published in [Ball-Sweep Rails](https://github.com/Andy-Hale/ball-sweep-rails).
+There's no camera and no row of sensors watching the ball: the 3D-printed rails *are* the sensor. They're printed in conductive plastic, and the steel ball connects them like the wiper in a volume knob, so the voltage on one rail tells exactly where the ball is. The method is published in [Ball-Sweep Rails](https://github.com/Andy-Hale/ball-sweep-rails). There are no buttons or other ways to interact with TiltRail; all user input is via ball positioning along the rails or by lifting the ball.
 
 ![The steel ball joins the two rails like the wiper of a potentiometer](docs/images/how-it-senses.png)
 
