@@ -324,7 +324,11 @@ RTC_NOINIT_ATTR uint32_t crumbMagic;              // crumb is valid (set once pe
 RTC_NOINIT_ATTR uint32_t hangMagic, hangInfo, hangUptimeS;   // written by the guard
 volatile uint32_t loopBeatMs = 0;                 // millis() at the end of the last loop pass
 volatile bool guardPaused = false;                // long jobs that block on purpose set this
-void guardPause(bool p) { loopBeatMs = millis(); guardPaused = p; }
+void silence();
+void guardPause(bool p) {
+  if (p) silence();                               // the loop can't end a tone while the job runs
+  loopBeatMs = millis(); guardPaused = p;
+}
 
 // ---- display: pick ONE (clock IO16, data IO15) ----
 // typedef U8G2_SSD1306_128X64_NONAME_F_HW_I2C OledBase;  // 0.96" SSD1306
@@ -1742,8 +1746,9 @@ enum : uint8_t { CUE_HOVER, CUE_SELECT, CUE_BACK, CUE_PLACE, CUE_ERROR, CUE_CANC
                  CUE_SLEEP, CUE_PLUG, CUE_UNPLUG, CUE_ON, CUE_OFF, CUE_VOLUME, CUE_LEVEL, CUE_OPEN, CUE_COUNT };
 #if DEVICE_G2
 void toneEnd() { buzzOff(); }
+namespace sfx { bool busy(); }
 void cue(uint8_t, uint16_t fq = 0, uint16_t ms = 0) { if (fq) buzz(fq, ms); }
-void cueRate(uint8_t, float, uint16_t fq, uint16_t ms) { if (fq) buzz(fq, ms); }
+void cueRate(uint8_t, float, uint16_t fq, uint16_t ms) { if (fq && !sfx::busy()) buzz(fq, ms); }   // (a tick doesn't cut a tune short: there is one buzzer)
 void sfxNote(uint16_t fq, uint16_t ms) { buzz(fq, ms); }
 void sizzle() { buzz(700 + random(0, 800), 30); }
 #else
@@ -1759,12 +1764,13 @@ void sfxNote(uint16_t fq, uint16_t ms) { noteHz(fq * SPEAKER_DROP, (uint16_t)(ms
 void sizzle() { hiss(60, 0.6f + random(0, 40) / 100.0f, 0.25f + random(0, 50) / 100.0f); }
 #endif
 
-// ---- v8.0.0: sound effects that don't stop the game ----
-// jingleUp() and friends below wait while they play, which is fine between screens. A game
-// in play uses sfx::play() instead: buzzService() steps through the tune in the background.
+// ---- tunes: sfx::play() starts one, and buzzService() plays it step by step from loop() ----
+// Nothing waits for a sound: a delay() in loop() would stop the game, the lights and the
+// ball's position for as long as it lasts.
 namespace sfx {
-  const SfxStep* seq = nullptr; uint8_t len = 0, pos = 0; uint32_t nextAt = 0;
-  void play(const SfxStep* s, uint8_t n) { seq = s; len = n; pos = 0; nextAt = millis(); }
+  typedef void (*Voice)(uint16_t fq, uint16_t ms);    // what plays a step: sfxNote (struck notes) or buzz (plain beeps)
+  const SfxStep* seq = nullptr; uint8_t len = 0, pos = 0; uint32_t nextAt = 0; Voice voice = sfxNote;
+  void play(const SfxStep* s, uint8_t n, Voice v = sfxNote) { seq = s; len = n; voice = v; pos = 0; nextAt = millis(); }
   void stop() { seq = nullptr; }
   bool busy() { return seq != nullptr; }
 }
@@ -1774,28 +1780,29 @@ void buzzService(uint32_t now) {
     if (sfx::pos >= sfx::len) sfx::seq = nullptr;
     else {
       const SfxStep& s = sfx::seq[sfx::pos++];
-      if (s.fq) sfxNote(s.fq, s.ms > 20 ? s.ms - 10 : s.ms);
+      if (s.fq) sfx::voice(s.fq, s.ms > 20 ? s.ms - 10 : s.ms);
       sfx::nextAt = now + s.ms;
     }
   }
   if (buzzOffAt && now >= buzzOffAt) toneEnd();
 }
-// The jingles wait while they play. A speaker build waits the same time, so every screen
-// keeps its timing on both kinds of device.
+void silence() { sfx::stop(); buzzOff(); }
+
+// ---- jingles: picked, left, a new best, game over ----
 #if DEVICE_G2
-void jingleUp()   { buzz(660, 70); delay(80); buzz(990, 90); delay(95); buzzOff(); }
-void jingleDown() { buzz(660, 70); delay(80); buzz(440, 90); delay(95); buzzOff(); }
-void jingleHigh() {
-  const uint16_t f[8] = {523, 659, 784, 1046, 659, 784, 1046, 1318};
-  for (int i = 0; i < 8; i++) { buzz(f[i], 90); delay(100); }
-  buzzOff();
-}
-void jingleOver() { buzz(392, 200); delay(220); buzz(262, 350); delay(350); buzzOff(); }
+const SfxStep SFX_UP[]   = {{660, 80}, {990, 95}};
+const SfxStep SFX_DOWN[] = {{660, 80}, {440, 95}};
+const SfxStep SFX_HIGH[] = {{523, 100}, {659, 100}, {784, 100}, {1046, 100}, {659, 100}, {784, 100}, {1046, 100}, {1318, 100}};
+const SfxStep SFX_OVER[] = {{392, 220}, {262, 350}};
+void jingleUp()   { sfx::play(SFX_UP, 2); }
+void jingleDown() { sfx::play(SFX_DOWN, 2); }
+void jingleHigh() { sfx::play(SFX_HIGH, 8); }
+void jingleOver() { sfx::play(SFX_OVER, 2); }
 #else
-void jingleUp()   { cue(CUE_SELECT); delay(175); }
-void jingleDown() { cue(CUE_BACK); delay(175); }
-void jingleHigh() { cue(CUE_BEST); delay(800); }
-void jingleOver() { cue(CUE_OVER); delay(570); }
+void jingleUp()   { cue(CUE_SELECT); }
+void jingleDown() { cue(CUE_BACK); }
+void jingleHigh() { cue(CUE_BEST); }
+void jingleOver() { cue(CUE_OVER); }
 #endif
 
 // ============================================================================
@@ -1952,7 +1959,8 @@ enum Screen { SCR_MENU, SCR_GAMES, SCR_CHASE, SCR_LAVA, SCR_TRACER, SCR_MUSIC,
               SCR_RECALL, SCR_ONLINE, SCR_REAR,                       // v9.0.0
               SCR_NETSTAT,                                            // v9.0.1
               SCR_SYNC, SCR_BOARD,                                    // v9.1.0
-              SCR_DEVICE, SCR_COUNT };                                // v9.2.0
+              SCR_DEVICE,                                             // v9.2.0
+              SCR_NOTE, SCR_COUNT };
 Screen scr = SCR_MENU;
 bool scrEntered = false;            // set false on transitions; screens init on first tick
 // (int parameter on purpose: the IDE auto-prototypes functions at the top of the
@@ -1972,6 +1980,17 @@ void goScreen(int s) {
   strip.setRearMode(cfg.rearOff ? DualStrip::REAR_OFF : DualStrip::REAR_MIRROR);   // v9.0.0: a game's own rear picture ends with its screen
   strip.clear();
   if (busOn) strip.show();
+}
+
+// ---- a message that goes away by itself ----
+namespace note {
+  int nextScr; uint32_t t0, showMs;
+  void show(const char* title, const char* text, uint32_t ms, int next) {
+    goScreen(SCR_NOTE);
+    oledMsg2(title, text);
+    nextScr = next; showMs = ms; t0 = millis();
+  }
+  void tick(uint32_t now) { if (now - t0 >= showMs) goScreen(nextScr); }
 }
 
 // ---- how a game is played (v8.0.0, tally #9) ----
@@ -2376,10 +2395,11 @@ namespace confirm {
 // ============================================================================
 namespace chase {
   const uint32_t GAME_MS = 70000UL, DWELL_MS = 1000, GRACE_MS = 150;   // 70s game (2026 request)
+  const uint32_t SHOW_MS = 3000;
   const int W_START = 7, W_END = 3, MIN_JUMP = 8;                      // difficulty floor: 3-LED zones
   enum CState { ATTRACT, COUNTDOWN, PLAY, GAMEOVER };
   CState st;
-  uint32_t stateT0, lastFrame, lastTick, lastLoopMs, lastOled, enterT;
+  uint32_t stateT0, lastFrame, lastTick, lastOled, enterT;
   int score, high, zoneW, lastSecLeft;
   float zoneC;
   uint32_t dwellStart, lastInZone;
@@ -2425,11 +2445,12 @@ namespace chase {
     oled.clearBuffer();
     if (newHigh && flashOn) { oled.setDrawColor(1); oled.drawBox(0, 0, 128, 64); oled.setDrawColor(0); }
     oled.setFont(u8g2_font_6x10_tr);
-    oCenter(newHigh ? "NEW HIGH SCORE!" : "GAME OVER", 12);
+    oCenter(newHigh ? "NEW HIGH SCORE!" : "GAME OVER", 10);
     oled.setFont(u8g2_font_logisoso24_tn);
-    snprintf(s, sizeof s, "%d", score); oCenter(s, 46);
-    oled.setFont(u8g2_font_6x10_tr);
-    snprintf(s, sizeof s, "high %d", high); oCenter(s, 62);
+    snprintf(s, sizeof s, "%d", score); oCenter(s, 40);
+    oled.setFont(u8g2_font_5x7_tr);
+    snprintf(s, sizeof s, "high %d", high); oCenter(s, 52);
+    oCenter("again: roll onto GREEN", 62);
     oled.setDrawColor(1);
     oled.sendBuffer();
   }
@@ -2451,7 +2472,15 @@ namespace chase {
       if (present && fabsf(c - ballP) < MIN_JUMP) continue;
       zoneC = c; break;
     }
-    clampZone(); dwelling = false; buzz(523, 60);
+    clampZone(); dwelling = false;
+  }
+  // a point: two rising beeps, higher for a narrower zone, then the new zone's own
+  void pointSound(int pts) {
+    static SfxStep tune[3];
+    tune[0] = {(uint16_t)(660 + pts * 60), 80};
+    tune[1] = {(uint16_t)(990 + pts * 90), 95};
+    tune[2] = {523, 70};
+    sfx::play(tune, 3, buzz);
   }
   bool inZone() { return present && fabsf(ballP - zoneC) <= zoneW / 2.0f + 0.25f; }
 
@@ -2478,13 +2507,11 @@ namespace chase {
 
   void enter() {
     st = ATTRACT; holdP = -1; lastOled = 0; lastFrame = 0; oledFlash = false;
-    lastLoopMs = enterT = millis();
+    enterT = millis();
     oledAttract(true);
   }
 
   void tick(uint32_t now) {
-    uint32_t dt = now - lastLoopMs; lastLoopMs = now;
-
     switch (st) {
     case ATTRACT: {
       if (now - lastFrame >= 12) {
@@ -2522,15 +2549,14 @@ namespace chase {
       strip.show();
       if (el >= 2800) {
         st = PLAY; stateT0 = now; score = 0; newHigh = false;
-        zoneW = W_START; spawnZone(); dwelling = false; lastSecLeft = -1;
+        zoneW = W_START; spawnZone(); buzz(523, 60); lastSecLeft = -1;
       }
       break; }
 
     case PLAY: {
-      if (!present) stateT0 += dt;
-      uint32_t elapsed = now - stateT0;
+      uint32_t elapsed = now - stateT0;                  // the clock runs on while the ball is off the rails
       if (elapsed >= GAME_MS) {
-        st = GAMEOVER; stateT0 = now;
+        st = GAMEOVER; stateT0 = now; againPlace();
         newHigh = (score > high);
         if (newHigh) { high = score; saveHigh(); }
         oledOver(true);
@@ -2544,7 +2570,7 @@ namespace chase {
         if (!dwelling) { dwelling = true; dwellStart = now; }
         if (now - dwellStart >= DWELL_MS) {
           int pts = 8 - zoneW; score += pts;
-          buzz(660 + pts * 60, 70); delay(80); buzz(990 + pts * 90, 90); delay(95); buzzOff();
+          pointSound(pts);
           spawnZone();
           oledPlay(lastSecLeft < 0 ? (int)((GAME_MS - elapsed) / 1000) : lastSecLeft);
         }
@@ -2552,15 +2578,19 @@ namespace chase {
       int secLeft = (int)((GAME_MS - elapsed) / 1000);
       if (secLeft != lastSecLeft) {
         lastSecLeft = secLeft; oledPlay(secLeft);
-        if (secLeft <= 10 && secLeft > 0) buzz(1200, 25);
+        if (secLeft <= 10 && secLeft > 0 && !sfx::busy()) buzz(1200, 25);
       }
       if (now - lastFrame >= 8) { renderPlay(now, elapsed); lastFrame = now; }
       break; }
 
     case GAMEOVER: {
-      if (now - lastFrame >= (newHigh ? 45 : 12)) {
+      bool showing = now - stateT0 < SHOW_MS;            // first the score on the strip, then the "again" pad
+      if (now - lastFrame >= (newHigh && showing ? 45 : 25)) {
         strip.clear();
-        if (newHigh) {
+        if (!showing) {
+          if (againTick(now, 1200)) { st = COUNTDOWN; stateT0 = now; lastTick = 0; strip.clear(); }
+          ballGlow(0xFFFFFF, 1.8f);
+        } else if (newHigh) {
           for (int k = 0; k < 12; k++)
             strip.setPixelColor(random(0, NUM_LEDS), strip.gamma32(strip.ColorHSV(random(0, 65535), 255, 255)));
         } else {
@@ -2570,8 +2600,8 @@ namespace chase {
         }
         strip.show(); lastFrame = now;
       }
-      if (newHigh && now - lastOled >= 300) { oledFlash = !oledFlash; oledOver(oledFlash); lastOled = now; }
-      if (now - stateT0 >= (newHigh ? 6000 : 4000)) { st = ATTRACT; holdP = -1; lastOled = 0; }
+      if (newHigh && st == GAMEOVER && now - lastOled >= 300) { oledFlash = !oledFlash; oledOver(oledFlash); lastOled = now; }
+      if (st == GAMEOVER && now - stateT0 >= 60000) goScreen(SCR_GAMES);
       break; }
     }
   }
@@ -2644,6 +2674,7 @@ namespace tracer {
       if (pick >= 0) {
         coop = (pick == 0);
         st = INTRO; t0 = now;
+        strip.clear(); strip.show();
         introCard("TRACER", "leader rolls a path. follower chases it", PS_TURNS);
       }
       break; }
@@ -2782,7 +2813,8 @@ namespace tracer {
 // ============================================================================
 namespace summit {
   enum SS : uint8_t { INTRO, HOLE, DONE };
-  SS st; int hole, strokes, totalStrokes; float pin, tol, lastP;
+  SS st; int hole, strokes, totalStrokes; float pin, tol;
+  const float EDGE_MARGIN = 0.8f;      // LEDs. A ball has to go this far off the green before it can come back for another stroke
   bool wasIn; uint32_t settleT0, t0, lastFrame, lastOled;
 
   void newHole() {
@@ -2793,7 +2825,7 @@ namespace summit {
     strokes = 0; wasIn = false; settleT0 = 0;
   }
   void enter() {
-    st = INTRO; hole = 0; totalStrokes = 0; pin = 21; lastP = 0; t0 = millis(); lastOled = 0;
+    st = INTRO; hole = 0; totalStrokes = 0; pin = 21; t0 = millis(); lastOled = 0;
     introCard("SUMMIT PUTT", "stop on the green. fewest strokes wins", PS_SOLO);
   }
 
@@ -2801,13 +2833,10 @@ namespace summit {
     if (st == INTRO) { if (now - t0 >= 2600) { st = HOLE; newHole(); } return; }
     if (st == DONE) { if (now - t0 >= 6500) goScreen(SCR_GAMES); return; }
 
-    bool in = present && fabsf(ballP - pin) <= tol;
-    if (in && !wasIn) { strokes++; buzz(700, 30); }
+    bool in = present && fabsf(ballP - pin) <= tol + (wasIn ? EDGE_MARGIN : 0);
+    if (in && !wasIn) { strokes++; settleT0 = now; buzz(700, 30); }
+    if (!in) settleT0 = 0;
     wasIn = in;
-    bool still = in && fabsf(ballP - lastP) < 0.25f;
-    lastP = present ? ballP : lastP;
-    if (still) { if (!settleT0) settleT0 = now; }
-    else settleT0 = 0;
 
     if (settleT0 && now - settleT0 >= 1200) {    // HOLED
       totalStrokes += strokes;
@@ -2858,7 +2887,7 @@ namespace summit {
 // APP: QUICK DRAW — turn-based reaction duel. 5 rounds each; lowest total wins.
 // ============================================================================
 namespace draw {
-  enum DS : uint8_t { INTRO, PROMPT, ARM, FIRE, RESULT, OVER };
+  enum DS : uint8_t { INTRO, PROMPT, ARM, FALSE_START, FIRE, RESULT, OVER };
   DS st; int player, round; uint32_t totals[2];
   float target; uint32_t t0, fireAt, lastOled, holdT0v, lastFrame;
 
@@ -2867,6 +2896,12 @@ namespace draw {
     introCard("QUICK DRAW", "wait for the flash, then race to it", PS_TURNS);
   }
   void toPrompt(uint32_t now) { st = PROMPT; holdT0v = 0; lastOled = 0; absentHoldUntil = now + 15000; }
+  void falseStart(uint32_t now) {
+    totals[player] += 1500; cue(CUE_ERROR, 150, 300);
+    strip.clear(); strip.show();
+    oledMsg2("FALSE START", "+1.5 s penalty");
+    st = FALSE_START; t0 = now;
+  }
 
   void tick(uint32_t now) {
     switch (st) {
@@ -2897,12 +2932,7 @@ namespace draw {
 
     case ARM:
       if (now - lastFrame >= 25) { lastFrame = now; strip.clear(); strip.show(); }
-      if (present && fabsf(ballP - 21) > 3.0f) {          // false start
-        totals[player] += 1500; cue(CUE_ERROR, 150, 300);
-        oledMsg2("FALSE START", "+1.5 s penalty");
-        delay(900); toPrompt(millis());
-        break;
-      }
+      if (!present || fabsf(ballP - 21) > 3.0f) { falseStart(now); break; }     // rolled off or lifted too early
       if (now >= fireAt) {
         target = (random(0, 2) ? 21 + random(9, 17) : 21 - random(9, 15));
         if (target < 2) target = 2;
@@ -2910,7 +2940,13 @@ namespace draw {
       }
       break;
 
+    case FALSE_START:
+      if (now - t0 >= 900) toPrompt(now);
+      break;
+
     case FIRE: {
+      // "no ball" shows LEAVE_MS after the lift, so a lift seen this soon came before the flash
+      if (!present && now - t0 < LEAVE_MS) { falseStart(now); break; }
       if (now - lastFrame >= 12) {
         lastFrame = now;
         strip.clear();
@@ -3779,10 +3815,9 @@ namespace music {
       if (cl >= 0 && cl != lastReg) away = true;
       int E = laneOf(S.n[ePos].s);
       bool settled = cl >= 0 && now - inLaneT0 >= 450 && fabsf(vel) < 8.0f;
-      if (settled) {
-        if (cl != lastReg || away) { if (cl == E) echoAccept(now); else echoStrike(now); }
-        else if (cl == E && now - lastAcceptT >= 650) echoAccept(now);        // staying put repeats the note
-      } else if (now - lastAcceptT >= 15000) echoStrike(now);
+      if (settled && (cl != lastReg || away)) { if (cl == E) echoAccept(now); else echoStrike(now); }
+      else if (settled && cl == E && now - lastAcceptT >= 650) echoAccept(now);       // staying put repeats the note
+      else if (now - lastAcceptT >= 15000) echoStrike(now);
       if (st != M_ECHO_IN) break;
       if (now - lastFrame >= 16) { lastFrame = now; drawLanes(now, -1, -1, 0); strip.show(); }
       if (now - lastOled >= 300) {
@@ -4086,7 +4121,7 @@ namespace railcheck {
   float pacer, lastP;
   bool wasPresent;
   uint32_t lastGaps;                // v7.5.1: gapEvents at the previous 20 Hz sample
-  uint32_t t0, lastFrame, lastOled, lastSamp, holdT0v;
+  uint32_t t0, lastFrame, lastOled, lastSamp, lastMove, holdT0v;
   uint16_t visits[43]; uint8_t drops[43]; uint8_t stut[43];
   int worstBin, worstScore, binsBad;
   uint32_t rs0, rb0; float score;   // v8.1.0: the contact score over the four passes
@@ -4128,7 +4163,7 @@ namespace railcheck {
 
     case COUNT:
       if (now - t0 >= 1200) {
-        st = PASS; pacer = startP(); t0 = now; lastSamp = now;
+        st = PASS; pacer = startP(); t0 = now; lastSamp = lastMove = now;
         lastP = present ? rawP : pacer; wasPresent = present; lastGaps = gapEvents;
         cue(CUE_GO, 1046, 150);
       }
@@ -4137,7 +4172,8 @@ namespace railcheck {
     case PASS: {
       // pacer advances only while the user keeps up (pace guidance, not a test of speed)
       float lag = present ? (fwd ? pacer - ballP : ballP - pacer) : 99.0f;
-      if (lag < 5.0f) pacer += (fwd ? 1.0f : -1.0f) * SPEED * 0.002f;
+      if (lag < 5.0f) pacer += (fwd ? 1.0f : -1.0f) * SPEED * (now - lastMove) / 1000.0f;
+      lastMove = now;
       bool done = fwd ? (pacer >= endP()) : (pacer <= endP());
 
       if (now - lastSamp >= 50) {                        // data collection @ 20Hz
@@ -4195,7 +4231,6 @@ namespace railcheck {
         } else {
           st = ALIGN; holdT0v = 0; cue(CUE_STEP, 880, 100);
           oledMsg2("GOOD PASS", fwd ? "now: ball to LEFT end" : "now: ball to RIGHT end");
-          delay(700);
         }
       }
       break; }
@@ -4799,7 +4834,7 @@ namespace recall {
       if (now - t0 >= INTRO_MS) {
         // v8.1.0's contact score, since power-up: poor contact makes the reading wander
         if (rollSamples >= 5000 && contactScore(rollSamples, rollBad) < CONTACT_FAIR) {
-          char b[48]; snprintf(b, sizeof b, "rail contact %d%%. wipe the rails for a fair game", (int)(contactScore(rollSamples, rollBad) + 0.5f));
+          char b[64]; snprintf(b, sizeof b, "rail contact %d%%. wipe the rails for a fair game", (int)(contactScore(rollSamples, rollBad) + 0.5f));
           oledMsg2("WIPE THE RAILS?", b); cue(CUE_WARN, 300, 150);
           st = R_WIPE; t0 = now;
         } else newGame(now);
@@ -5238,7 +5273,7 @@ namespace scoresync {
     else                     done("NOT SENT", "no answer. try again later");
   }
   void tick(uint32_t now) {
-    if (phase == PH_SEND) { report(send()); return; }
+    if (phase == PH_SEND) { if (!sfx::busy()) report(send()); return; }
     if (phase == PH_DONE) { if (now - doneT0 >= 3500) leave(); return; }
     snprintf(itemBuf[0], sizeof itemBuf[0], "Sync: %s", on ? "On" : "Off");
     snprintf(itemBuf[1], sizeof itemBuf[1], "Tag: %s", tag[0] ? tag : "(none)");
@@ -5290,6 +5325,7 @@ namespace scoresync {
         return;
       }
       if (!loaded) {
+        if (sfx::busy()) return;
         String text;
         guardPause(true); int code = fw::httpGetText(SYNC_BOARDS, text, 60000); guardPause(false);
         if (code != 200 || text.indexOf("\"boards\"") < 0) { oledMsg2("NOT LOADED", "no answer. try again later"); failed = true; failT0 = millis(); return; }
@@ -5376,6 +5412,8 @@ namespace upd {
     phase = 0;
     if (WiFi.status() != WL_CONNECTED) { done("NO WIFI", "run WiFi Setup first"); return; }
     oledMsg2("CHECKING...", "GitHub: latest release");
+  }
+  void check() {
     info = UpdInfo();
     guardPause(true); uint8_t r = fw::updCheck(info); guardPause(false);
     if (r == UPD_NO_NET) { done("CHECK FAILED", "network or repo issue"); return; }
@@ -5395,6 +5433,7 @@ namespace upd {
   }
   void tick(uint32_t now) {
     if (phase == 9) { if (now - doneT0 >= 3500) goScreen(SCR_ONLINE); return; }
+    if (phase == 0 && !sfx::busy()) { check(); return; }
     if (phase == 1) {
       char title[40]; snprintf(title, sizeof title, "found %s - install?", info.version.c_str());
       static const char* opts[] = {"Install", "Cancel"};
@@ -5403,7 +5442,7 @@ namespace upd {
         int pct = batt::pctShown();
         if (!usbPresent() && pct >= 0 && pct < UPDATE_MIN_PCT) { done("PLUG IN USB", "the battery is too low to update"); return; }
         phase = 2; oledMsg2("UPDATING", "do not power off");
-        strip.clear(); strip.show(); sfx::stop(); buzzOff();
+        strip.clear(); strip.show();
         char url[200]; snprintf(url, sizeof url, GH_FILE_FMT, info.version.c_str(), info.file.c_str());
         guardPause(true); const char* err = fw::fwInstall(url, info, fw::updProgress); guardPause(false);
         if (err) { cue(CUE_ERROR, 200, 200); done("UPDATE FAILED", err); return; }
@@ -5472,7 +5511,7 @@ namespace netstat {
     bool up = WiFi.status() == WL_CONNECTED;
     if (present) absentHoldUntil = 0;
     if (!shown) { draw(now); shown = true; lastDraw = now; return; }      // show the screen before the first check
-    if (up && (net < 0 || now - lastCheck >= NET_RECHECK_MS)) {
+    if (up && !sfx::busy() && (net < 0 || now - lastCheck >= NET_RECHECK_MS)) {
       guardPause(true);
       net = fw::netReachable() ? 1 : 0;
       guardPause(false);
@@ -5614,14 +5653,13 @@ namespace sleepmgr {
   // motionWake: the IMU wakes it. Otherwise (battery empty) only USB power returning does.
   void sleepNow(const char* why, bool motionWake) {
     if (motionWake && !imu::addr) {        // nothing could wake it but the reset button
-      oledMsg2("CAN'T SLEEP", "no IMU found to wake it");
+      note::show("CAN'T SLEEP", "no IMU found to wake it", 1500, SCR_MENU);
       Serial.println("Sleep refused: no IMU answered at boot (check the I2C scan)");
-      delay(1500); return;
+      return;
     }
     guardPause(true);                      // v7.5.2: the next wake is a fresh boot
     oled.setContrast(OLED_CONTRAST);
     oledMsg2("SLEEPING", why);
-    sfx::stop(); buzzOff();
     if (motionWake) cue(CUE_SLEEP);        // v9.0.0 (speaker builds)
     delay(1200);
     power::busOff();                       // LEDs dark, amp off, then the 5 V bus off
@@ -5691,7 +5729,7 @@ namespace chargeui {
   }
   void goRest() {
     live = false; lastDraw = 0; haveBase = false; lastImu = millis();
-    sfx::stop(); buzzOff();
+    silence();
     power::busOff();
     oled.setContrast(40);
   }
@@ -5968,7 +6006,7 @@ const char* const SCREEN_NAMES[] = {"menu", "games", "Lumen Chase", "Lava", "Tra
   "Summit Putt", "Quick Draw", "Rainbow", "Settings", "Brightness", "Volume",
   "Tools", "Calibrate", "Rail Check", "Contact Meter", "Reset Scores", "confirm",
   "Device Name", "name entry", "WiFi setup", "Update", "About", "charging",
-  "Recall", "Online", "Rear Strip", "WiFi Status", "Score Sync", "Leaderboard", "Device"};
+  "Recall", "Online", "Rear Strip", "WiFi Status", "Score Sync", "Leaderboard", "Device", "message"};
 static_assert(sizeof(SCREEN_NAMES) / sizeof(SCREEN_NAMES[0]) == SCR_COUNT, "one name per screen");
 const char* scrName(uint8_t s) {
   return s < sizeof(SCREEN_NAMES) / sizeof(SCREEN_NAMES[0]) ? SCREEN_NAMES[s] : "?";
@@ -6198,11 +6236,16 @@ void loop() {
       Serial.println("\n>> every rail calibration erased");
     }
 
+    static int scaleNote = -1; static uint32_t scaleNext = 0;
     if (bench::scaleRequest) {                     // 'y': every lane's note for the song last opened in Music
       bench::scaleRequest = false; music::buildLanes();
       Serial.printf("\n>> Music test scale: %s, %d notes\n", music::SONGS[music::songI].name, music::nLane);
-      for (int k = 0; k < music::nLane; k++) { music::play(music::laneS[k], 380, 1.0f); delay(450); }
-      buzzOff();
+      scaleNote = 0; scaleNext = now;
+    }
+    if (scaleNote >= 0 && now >= scaleNext) {
+      music::play(music::laneS[scaleNote], 380, 1.0f);
+      scaleNext = now + 450;
+      if (++scaleNote >= music::nLane) scaleNote = -1;
     }
     if (scr != SCR_CAL && scr != SCR_CONFIRM && scr != SCR_CHARGE) driftWatch(now);
 
@@ -6213,7 +6256,7 @@ void loop() {
     else if (!absentT0) absentT0 = now;
     else if (now - absentT0 >= ABSENT_EXIT_MS && now >= absentHoldUntil && scr != SCR_MENU &&
              scr != SCR_CHARGE && !(scr == SCR_CAL && calib::forced)) {
-      absentT0 = 0; buzzOff(); sfx::stop();
+      absentT0 = 0; silence();
       jingleDown(); goScreen(SCR_MENU);
     }
 
@@ -6360,7 +6403,7 @@ void loop() {
       else if (pick == 2) goScreen(SCR_METER);
       else if (pick == 3) {
         if (rails::canUndo()) confirm::ask(confirm::A_UNDO_CAL, 0, "UNDO CALIBRATE?", "use the one before", false, SCR_TOOLS);
-        else { oledMsg2("NOTHING TO UNDO", "no earlier calibration for these rails"); cue(CUE_ERROR, 300, 150); delay(1600); }
+        else { note::show("NOTHING TO UNDO", "no earlier calibration for these rails", 1600, SCR_TOOLS); cue(CUE_ERROR, 300, 150); }
       }
       else if (pick == 4) { resetPage = 0; goScreen(SCR_RESET); }
       else if (pick == 5) goScreen(SCR_SETTINGS);
@@ -6413,6 +6456,7 @@ void loop() {
       break; }
 
     case SCR_NAMETYPE: nameEntry::tick(now); break;
+    case SCR_NOTE: note::tick(now); break;
 
     case SCR_WIFI: wifiSetup::tick(now); break;
 

@@ -50,3 +50,6 @@
     {"quickdraw_lift", sc_quickdraw_lift},
     {"wifi_setup", sc_wifi_setup},
     {"brightness_low_battery", sc_brightness_low_battery},
+    {"chase_again", sc_chase_again},
+    {"echo_timeout", sc_echo_timeout},
+    {"tracer_dark", sc_tracer_dark},

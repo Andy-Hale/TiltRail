@@ -319,7 +319,9 @@ namespace sim {
   enum { SET_BRIGHT = 0, SET_VOLUME = 1, SET_ONLINE = 2, SET_DEVICE = 3, SET_TOOLS = 4, SET_BACK = 5, SET_N = 6 };
   bool pick(int item, int count, const std::function<bool()>& after, uint32_t timeoutMs = 9000) {
     goTo(segCenter(item, count));
-    return runUntil(after, timeoutMs);
+    bool picked = runUntil(after, timeoutMs);
+    while (picked && !scrEntered) oneLoop();             // the new screen opens a moment later
+    return picked;
   }
 
   // ---- NVS on disk, so a later scenario can "reboot" with what an earlier one saved ----

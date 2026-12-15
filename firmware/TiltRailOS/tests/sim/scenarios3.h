@@ -67,8 +67,9 @@ static void sc_dirty_rails() {
 
 // Rail Check and the Contact Meter on dirty and on clean rails.
 static bool drewText(const char* t) { for (auto& x : simw::strings) if (x.find(t) != std::string::npos) return true; return false; }
-static void runRailCheck() {
+static void runRailCheck(double dirt) {
   check(pick(1, 6, [] { return scr == SCR_RAILCHECK; }), "Rail Check");
+  simw::rail.dirt = dirt;
   perLoop = [] {
     using namespace railcheck;
     if (st == ALIGN || st == COUNT) goTo(startP()); else if (st == PASS) goTo(pacer + (fwd ? 2.0 : -2.0));
@@ -82,14 +83,13 @@ static void sc_contact_tools() {
   check(pick(SET_TOOLS, SET_N, [] { return scr == SCR_TOOLS; }), "Tools");
   for (int i = 0; i < 6; i++) { goTo(segCenter(i, 6)); run(1200); if (i == 2) snap("tools: Contact Meter hovered"); goTo(segCenter(i, 6) + 1.3); run(200); }
   // clean rails
-  runRailCheck();
+  runRailCheck(0);
   run(300); snap("rail check result: clean rails");
   printf("    Rail Check, clean rails: contact score %.1f %%\n", railcheck::score);
   check(railcheck::score >= CONTACT_GOOD && drewText("rails clean"), "clean rails: Rail Check says so");
   check(runUntil([] { return scr == SCR_TOOLS; }, 17000), "back in Tools");
   // dirty rails
-  simw::rail.dirt = 1.0;
-  runRailCheck();
+  runRailCheck(1.0);
   run(300); snap("rail check result: dirty rails");
   printf("    Rail Check, dirty rails: contact score %.1f %%\n", railcheck::score);
   check(railcheck::score < CONTACT_FAIR && drewText("wipe the rails"), "dirty rails: Rail Check says to wipe them");

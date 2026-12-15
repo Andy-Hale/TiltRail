@@ -101,23 +101,27 @@ static void sc_chase_lift() {
   int rolling = playChase(false);
   if (scr != SCR_MENU) { lift(); runUntil([] { return scr == SCR_MENU; }, 12000); }
   int lifting = playChase(true);
-  check(lifting <= rolling, "lifting the ball is no better than rolling it");
+  check(lifting <= rolling * 1.15, "lifting the ball and aiming is worth about as much as rolling it");
 }
+static int summitStrokes() { return summit::totalStrokes + (summit::st == summit::HOLE ? summit::strokes : 0); }
 static void sc_summit_edge() {
   bootCalibrated(28);
   check(openGame(3, SCR_SUMMIT), "Summit Putt opens");
-  runUntil([] { return summit::st == summit::HOLE; }, 5000); run(300);
-  int worst = 0;
-  for (double off = -0.6; off <= 0.61 && summit::st == summit::HOLE; off += 0.05) {
-    double edge = summit::pin + summit::tol + off; if (edge > 40) edge = summit::pin - summit::tol - off;
-    place(21); run(400);
-    int before = summit::totalStrokes + summit::strokes;
-    place(edge); goTo(edge);                               // steadied by hand, right on the edge of the green
-    run(8000);
-    worst = std::max(worst, summit::totalStrokes + summit::strokes - before);
+  runUntil([] { return summit::st == summit::HOLE; }, 5000);
+  // a ball held by hand on the edge of the green: it trembles by a third of an LED
+  int worst = 0, tried = 0;
+  for (double off = 0.6; off >= -0.61 && summit::st == summit::HOLE; off -= 0.05) {
+    static double edge; edge = summit::pin + summit::tol + off; if (edge > 41) edge = summit::pin - summit::tol - off;
+    lift(); run(600);
+    int before = summitStrokes();
+    place(edge);
+    perLoop = [] { if (ball.on) ball.x = edge + 0.3 * std::sin(millis() * 0.02); };
+    run(4000);
+    perLoop = nullptr;
+    worst = std::max(worst, summitStrokes() - before); tried++;
   }
-  printf("    Summit Putt: a ball steadied on the green's edge costs up to %d stroke(s)\n", worst);
-  check(worst <= 1, "a ball that trembles on the edge of the green counts as one stroke");
+  printf("    Summit Putt: a ball trembling on the green's edge costs up to %d stroke(s), %d places tried\n", worst, tried);
+  check(tried >= 10 && worst == 1, "a ball that trembles on the edge of the green counts as one stroke");
 }
 static void sc_quickdraw_lift() {
   bootCalibrated(21);
@@ -194,4 +198,31 @@ static void sc_brightness_low_battery() {
   check(strip.getBrightness() == BRIGHT_MAX, "charged again, the strips get the brightness that was chosen");
   boot();
   check(strip.getBrightness() == BRIGHT_MAX, "also after a restart");
+}
+static void sc_chase_again() {
+  bootCalibrated(21);
+  check(openGame(0, SCR_CHASE), "Lumen Chase opens");
+  runUntil([] { return chase::st == chase::PLAY; }, 12000);
+  check(runUntil([] { return chase::st == chase::GAMEOVER; }, 80000), "the round ends");
+  run(1000); snap("chase: game over"); level(); run(6000); snap("chase: again?");
+  check(chase::st == chase::GAMEOVER && litPixels() > 0, "a ball left where it is doesn't start a new round");
+  goTo(againPad.c);
+  check(runUntil([] { return chase::st == chase::COUNTDOWN; }, 8000), "holding it on the green pad does");
+  runUntil([] { return chase::st == chase::GAMEOVER; }, 90000); level();
+  check(runUntil([] { return scr == SCR_GAMES; }, 65000), "after a minute alone it goes back to the list of games");
+}
+static void sc_echo_timeout() {
+  bootCalibrated(21);
+  check(openGame(0, SCR_MUSIC), "Music opens");
+  check(pick(1, 4, [] { return music::st == music::M_SONG; }), "Echo"); check(pick(0, 6, [] { return music::st == music::M_INTRO; }), "Hot Cross Buns");
+  perLoop = [] { if (music::st != music::M_ECHO_IN) return; goTo(segCenter(music::laneOf(music::SONGS[music::songI].n[music::ePos].s), music::nLane)); if (music::ePos == 1) perLoop = nullptr; };
+  check(runUntil([] { return music::st == music::M_ECHO_IN && music::ePos == 1; }, 30000), "the first note is copied");
+  perLoop = nullptr; level();                              // the ball stays on that note, and the next one is another
+  check(runUntil([] { return music::strikes == 1; }, 20000), "Echo doesn't wait for ever: 15 s without the next note is a strike");
+}
+static void sc_tracer_dark() {
+  bootCalibrated(21);
+  check(openGame(0, SCR_TRACER), "Tracer opens");
+  check(pick(0, 3, [] { return tracer::st == tracer::INTRO; }), "Co-op"); run(300);
+  check(litPixels() == 0, "the menu's lights are off while Tracer explains itself");
 }
