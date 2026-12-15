@@ -3892,6 +3892,7 @@ namespace calib {
   enum CS : uint8_t { WHY, END_A, END_B, WARN, TRY, PICK, DONE };
   CS st; bool forced = false, saved = false; int backScr = SCR_TOOLS, doneScr = SCR_MENU; uint8_t fails = 0;
   uint32_t t0, lastFrame, lastOled, stableT0, zoneT0[2]; bool hintMid;
+  const uint32_t HOLD_MS = 1500, DOUBT_HOLD_MS = 6000;
   float lastC, acc, cA, cB, oldA, oldB; uint32_t mvAcc; int nAcc;
   uint16_t oldPresent, mvA, mvB, lowMv, topAtCal; char warn[64];
 
@@ -3923,12 +3924,12 @@ namespace calib {
     cue(CUE_ERROR, 200, 200); toEnd(END_A, now);
   }
 
-  // true once the raw reading has held within +/-30 counts for 1.5 s
-  bool steady(uint32_t now, float& avg, uint16_t& mv) {
+  // true once the raw reading has held within +/-30 counts for `need` ms
+  bool steady(uint32_t now, uint32_t need, float& avg, uint16_t& mv) {
     if (!present) { stableT0 = 0; return false; }
     if (!stableT0 || fabsf((float)rawFilt - lastC) > 30.0f) { stableT0 = now; lastC = rawFilt; acc = 0; mvAcc = 0; nAcc = 0; }
     acc += rawFilt; mvAcc += sWip; nAcc++;
-    if (now - stableT0 >= 1500 && nAcc > 100) { avg = acc / nAcc; mv = (uint16_t)(mvAcc / nAcc); return true; }
+    if (now - stableT0 >= need && nAcc > 100) { avg = acc / nAcc; mv = (uint16_t)(mvAcc / nAcc); return true; }
     return false;
   }
 
@@ -3944,11 +3945,11 @@ namespace calib {
   }
 
   // the picture for steps 1 and 2: a tilted beam, the ball rolling to its low end
-  void drawEnd(uint32_t now, bool left, float prog) {
+  void drawEnd(uint32_t now, bool left, bool doubt, float prog) {
     oled.clearBuffer();
     oled.setFont(u8g2_font_6x10_tr);
-    oCenter("roll the ball to the", 9);
-    oCenter("GREEN end and wait", 20);
+    oCenter(doubt ? "is the ball at the" : "roll the ball to the", 9);
+    oCenter(doubt ? "GREEN end?" : "GREEN end and wait", 20);
     int xl = 14, xr = 114, yl = left ? 50 : 36, yr = left ? 36 : 50;
     oled.drawLine(xl, yl, xr, yr); oled.drawLine(xl, yl + 1, xr, yr + 1);
     oled.drawBox(left ? xl - 4 : xr + 1, (left ? yl : yr) - 9, 4, 11);            // the end stop
@@ -3987,8 +3988,13 @@ namespace calib {
       // "hold still" bar must not fill: the hint shows in its place.
       bool plausible = present && (first ? (rawFilt > hiEnd || rawFilt < loEnd) : (fabsf((float)rawFilt - cA) >= farEnough));
       if (plausible) hintMid = false;
+      // The left end reads high on a TiltRail. A low reading there nearly always means the ball
+      // is at the other end, and saving it would mirror every light. So the screen asks, and only
+      // a long hold is accepted: rails that really are wired the other way round still work.
+      bool doubt = first && present && rawFilt < loEnd;
+      uint32_t need = doubt ? DOUBT_HOLD_MS : HOLD_MS;
       float c; uint16_t mv;
-      if (steady(now, c, mv)) {
+      if (steady(now, need, c, mv)) {
         bool ok = first ? (c > hiEnd || c < loEnd) : (fabsf(c - cA) >= farEnough);
         if (!ok) { hintMid = true; stableT0 = 0; lastOled = 0; }
         else if (first) { cA = c; mvA = mv; cue(CUE_STEP, 880, 90); toEnd(END_B, now); }
@@ -4013,7 +4019,7 @@ namespace calib {
       if (now - lastFrame >= 25) { lastFrame = now; stripEnd(now, first); }
       if (now - lastOled >= 120) {
         lastOled = now;
-        drawEnd(now, first, (plausible && stableT0) ? fminf((now - stableT0) / 1500.0f, 1.0f) : 0);
+        drawEnd(now, first, doubt, (plausible && stableT0) ? fminf((float)(now - stableT0) / need, 1.0f) : 0);
       }
       break; }
 
