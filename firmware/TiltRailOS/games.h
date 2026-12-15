@@ -26,7 +26,7 @@ const Game GAMES[] = {
   {MUSIC,        ONE_PLAYER,  music::eraseBests},
   {TRACER,       TWO_PLAYERS, tracer::eraseBest},
   {QUICK_DRAW,   TWO_PLAYERS, nullptr},
-  {RAINBOW_PLAY, ANY_PLAYERS, nullptr}
+  {RAINBOW_PLAY, ANY_PLAYERS, nullptr},
 };
 const int GAME_COUNT = sizeof GAMES / sizeof GAMES[0];
 

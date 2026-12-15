@@ -10,11 +10,10 @@ void useCell(double percent, double ampHours) {
 }
 
 void openShipMode() {
-  if (!present) {
-    place(21);
-    runUntil([] { return present; }, 2000);
-    run(300);
-  }
+  lift();
+  runUntil([] { return isOpen(MAIN_MENU) && !present; }, 15000);
+  place(21);
+  run(700);
   check(pick(SET_IN_MAIN, 4, [] { return isOpen(SETTINGS_MENU); }) &&
             pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }),
         "Settings > Device");

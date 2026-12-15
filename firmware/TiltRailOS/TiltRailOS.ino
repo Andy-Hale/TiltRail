@@ -178,5 +178,4 @@ void loop() {
 
   currentJob = JOB_IDLE;
   loopIsAlive();
-  delayMicroseconds(500);
 }
