@@ -1,2 +1,11 @@
-# macOS
 .DS_Store
+
+# never published: the private key that signs updates
+keys/
+*.pem
+
+# made by the tools and the tests
+builds/
+backups/
+captures/
+build/
