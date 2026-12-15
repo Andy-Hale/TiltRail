@@ -1,5 +1,5 @@
-// TiltRail OS simulator: the scenarios. SKETCH is the firmware to test (see build.sh).
-#include SKETCH
+// TiltRail OS simulator: the scenarios. The firmware itself is included here, so a test can look at anything in it.
+#include "../../TiltRailOS.ino"
 #include <unistd.h>
 #include "sim_core.h"
 using namespace sim;

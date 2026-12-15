@@ -21,7 +21,7 @@ for K in g2:DEV_G2:G2 e2:DEV_E2:E2 s3:DEV_BENCH:; do
   rm -rf "$S"; mkdir -p "$S"
   sed "s/^#define DEVICE DEV_[A-Z0-9]*$/#define DEVICE $D/" TiltRailOS.ino > "$INO"
   grep -q "^#define DEVICE $D$" "$INO" || { echo "the DEVICE line was not found"; exit 1; }
-  if [ -d src ]; then cp -r src "$S/src"; fi
+  cp ./*.h "$S/"; cp -r src "$S/src"
   B="$TMP/build_$k"
   if "$CLI" compile --fqbn "$FQBN" --warnings all --build-path "$B" "$S" > "$OUT/compile_log_$k.txt" 2>&1; then
     cp "$B/$(basename "$INO").bin" "$OUT/tiltrail-$k.bin"

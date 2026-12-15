@@ -2,7 +2,7 @@
 # Checks the firmware's real Score Sync signing code against the relay.
 #
 # The simulator can not run the signing code (it needs the mbedtls library), so this test
-# cuts it out of TiltRailOS.ino (the lines between ">>> SYNC CRYPTO" and "<<< SYNC CRYPTO"),
+# cuts it out of the firmware (the lines between ">>> SYNC CRYPTO" and "<<< SYNC CRYPTO"),
 # builds it on a computer with mbedtls, signs the text of a request that the simulator's
 # firmware built, and sends the result to the relay's own code (run with Node, GitHub replaced).
 #
@@ -15,8 +15,8 @@ MBED=$(realpath "$1"); RELAY=$(realpath "$2"); OUT=$(realpath "$3")
 cd "$(dirname "$0")"
 [ -f "$MBED/library/libmbedcrypto.a" ] || { echo "no built mbedtls in $MBED"; exit 2; }
 T=$(mktemp -d)
-awk '/>>> SYNC CRYPTO/{on=1} on{print} /<<< SYNC CRYPTO/{on=0}' ../../TiltRailOS.ino > "$T/gen.inc"
-[ -s "$T/gen.inc" ] || { echo "the SYNC CRYPTO marks are missing in TiltRailOS.ino"; exit 2; }
+awk '/>>> SYNC CRYPTO/{on=1} on{print} /<<< SYNC CRYPTO/{on=0}' ../../*.h > "$T/gen.inc"
+[ -s "$T/gen.inc" ] || { echo "the SYNC CRYPTO marks are missing in the firmware"; exit 2; }
 g++ -std=c++17 -Wall -Wextra -I"$MBED/include" -I"$T" harness.cpp "$MBED/library/libmbedcrypto.a" -o "$T/harness"
 "$T/harness" "$(cat "$OUT/sync_post_signed.txt")" > "$T/key.json"
 node check.mjs "$RELAY" "$T/key.json" "$OUT/sync_post_body.json" "$OUT/sync_post_signed.txt"
