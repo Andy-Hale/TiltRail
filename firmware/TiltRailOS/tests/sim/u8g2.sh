@@ -28,8 +28,9 @@ mkdir -p "$OUT/u8g2"
 rm -f "$OUT"/u8g2/*.o "$OUT/libu8g2.a"
 for f in "$U8G2"/src/clib/*.c "$OUT/fonts.c"; do
   case "$f" in */u8g2_fonts.c|*/u8x8_fonts.c) continue;; esac
-  # ARDUINO must be set as in mock/Arduino.h: it changes the layout of U8g2's structs
-  $CC -O1 -w -DARDUINO=10800 -I "$U8G2/src/clib" -c "$f" -o "$OUT/u8g2/$(basename "${f%.c}").o"
+  # ARDUINO must be set as in mock/Arduino.h: it changes the layout of U8g2's structs. The prefix map
+  # keeps the path to your own folders out of the web page.
+  $CC -O1 -w -DARDUINO=10800 -ffile-prefix-map="$U8G2"=U8g2 -I "$U8G2/src/clib" -c "$f" -o "$OUT/u8g2/$(basename "${f%.c}").o"
 done
 $AR rcs "$OUT/libu8g2.a" "$OUT"/u8g2/*.o
 echo "$FONTS" > "$OUT/fonts.txt"
