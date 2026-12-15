@@ -1,2 +1,3 @@
-# Generated sound data: keep it out of the language stats and diffs
+# Generated files: keep them out of the language stats and diffs
 firmware/TiltRailOS/src/zen_sounds.h linguist-generated=true
+docs/play/tiltrail.js linguist-generated=true

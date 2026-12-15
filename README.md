@@ -4,7 +4,13 @@ TiltRail is a handheld electronic balance game. A steel ball rolls on two 3D-pri
 
 ![A TiltRail G2 with its steel ball](docs/images/tiltrail-g2.jpg)
 
-**Status:** The G2 (the buzzer version) is finished and fun to play. Its buzzer sound is a bit harsh, so I'm now building the E2, which adds a speaker. TiltRail OS v9.0.0 already supports both. I hope to finish the E2 soon and build several as holiday gifts. The E2's files will be added when it is final.
+**Status:** The G2 (the buzzer version) is finished and fun to play. Its buzzer sound is a bit harsh, so I built the E2, which adds a speaker. From now on I'm making E2s, several of them as holiday gifts. TiltRail OS runs on both. The E2's files will be added soon.
+
+## Play it in your browser
+
+[![TiltRail in the browser, playing Lumen Chase](docs/images/play.jpg)](https://andy-hale.github.io/TiltRail/play/)
+
+**[Try it here](https://andy-hale.github.io/TiltRail/play/)**, with nothing to install. The page runs the real firmware, with its lights and sounds. You tilt the rails and lift the ball.
 
 ## What makes TiltRail special?
 
@@ -27,10 +33,10 @@ There's no camera and no row of sensors watching the ball: the 3D-printed rails 
 
 | Folder | What it holds |
 |---|---|
-| [`firmware/`](firmware/TiltRailOS) | TiltRail OS: one Arduino sketch for every device |
+| [`firmware/`](firmware/TiltRailOS) | TiltRail OS: one Arduino sketch for every device, with a guide for makers, a simulator and tests |
 | [`hardware/G2/`](hardware/G2) | The G2 handheld (buzzer sound): print files, CAD and parts list |
 | [`hardware/pcb/`](hardware/pcb) | The control board: KiCad project, Gerbers and ordering guide |
-| [`docs/`](docs) | The G2 assembly guide |
+| [`docs/`](docs) | The G2 assembly guide and the version for the browser |
 
 ## Before you build
 
@@ -54,18 +60,24 @@ A G2 is a big project. Check these first:
 
 ## Firmware
 
-Open `firmware/TiltRailOS/TiltRailOS.ino` in the Arduino IDE. Keep the `src` folder beside it.
+Open `firmware/TiltRailOS/TiltRailOS.ino` in the Arduino IDE. Keep the other files of that folder beside it.
 
 - Boards Manager: **esp32 by Espressif Systems**, version 3.x (built with 3.3.12).
 - Library Manager: **U8g2** (built with 2.36.19).
-- Near the top of the sketch, set `#define DEVICE` to `DEV_G2` for a G2. `DEV_BENCH` is a bare board on the bench.
+- Near the top of the sketch, set `#define DEVICE` to `DEV_G2` for a G2. It is `DEV_E2` at first.
 - Tools menu: Board **ESP32S3 Dev Module**, USB CDC On Boot **Enabled**, Flash Size **16MB**, Partition Scheme **16M Flash (3MB APP/9.9MB FATFS)**, PSRAM **OPI PSRAM**.
 
-A new device asks you to calibrate the rails the first time it starts.
+A new device asks you to calibrate the rails the first time it starts. Later versions come over WiFi: **Settings > Online > Check Update**.
+
+Would you like to change something, or add a game of your own? The [guide for makers](firmware/TiltRailOS/README.md) shows where things are. What is new in each version is in the [list of changes](firmware/TiltRailOS/CHANGELOG.md).
 
 ## Cleaning
 
 The position readings become less accurate over time, and can be recovered by cleaning the ball and rails with alcohol. It seems likely that a thin film of plastic is forming on the ball by transferring from the rails during gameplay. Wipe the ball and rails with isopropyl alcohol now and then. **Settings > Tools > Rail Check** tests the rails and tells you when they need wiping.
+
+## Sending it by parcel
+
+**Settings > Device > Ship Mode** gets a TiltRail ready for a courier. It uses up the battery's extra charge with a slow light show, because lithium batteries should travel about a quarter full. From a full battery that takes about 4 hours. Then it erases your scores, names and WiFi, and sleeps until somebody plugs in USB power. No bump on the way can switch it on.
 
 ## How it got here
 
@@ -77,6 +89,7 @@ The position readings become less accurate over time, and can be recovered by cl
 
 - Built by Andrew Hale, with AI assistance (Claude, by Anthropic).
 - Interface sounds on speaker devices: the "Zen" set of [UI SFX](https://uisfx.com), public domain (CC0).
+- The text on the display is drawn by [U8g2](https://github.com/olikraus/u8g2) (BSD).
 - The 3D view in the assembly guide uses [three.js](https://threejs.org) (MIT).
 
 ## License
