@@ -130,7 +130,7 @@ static void sc_rear_strip() {
   check(strip.rearMode() == LedStrips::REAR_MIRROR && rearSum() > 0 && strip.rearPixels() == strip.frontPixels(), "by default the rear strip shows the front picture");
   float both = battery::stripAmps();
   check(pick(2, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings");
-  check((pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }) && (run(1300), pick(1, 3, [] { return isOpen(REAR_STRIP_MENU); }))), "Rear Strip");
+  check((pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }) && (run(1300), pick(1, 4, [] { return isOpen(REAR_STRIP_MENU); }))), "Rear Strip");
   run(1300); snap("rear strip setting");
   goTo(segCenter(1, 2)); run(1200); snap("rear strip: Off hovered");
   check(strip.rearMode() == LedStrips::REAR_OFF && rearSum() == 0, "hovering Off shows it at once: the rear strip is dark");
@@ -151,7 +151,7 @@ static void sc_rear_strip() {
   check(strip.rearMode() == LedStrips::REAR_OFF, "changing screen ends a game's own rear picture");
   // back to Mirror
   check(pick(2, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings");
-  check((pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }) && (run(1300), pick(1, 3, [] { return isOpen(REAR_STRIP_MENU); }))), "Rear Strip");
+  check((pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }) && (run(1300), pick(1, 4, [] { return isOpen(REAR_STRIP_MENU); }))), "Rear Strip");
   check(pick(0, 2, [] { return isOpen(DEVICE_MENU); }) && settings.rearStripOff == 0, "Mirror is saved");
   run(800); check(rearSum() > 0, "the rear strip shows the front picture again");
 }

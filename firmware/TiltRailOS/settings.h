@@ -50,6 +50,15 @@ void saveSettings() {
   prefs.end();
 }
 
+// Like new. The battery's two values stay: they belong to the device, not to its owner.
+void resetSettings() {
+  Settings fresh;
+  fresh.batteryDivider = settings.batteryDivider;
+  fresh.packMilliohms = settings.packMilliohms;
+  settings = fresh;
+  saveSettings();
+}
+
 // ---- best scores, one number under each key ----
 int bestScore(const char* key, int ifNone) {
   prefs.begin("scores", true);

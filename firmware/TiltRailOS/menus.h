@@ -3,7 +3,7 @@
 //   Main       Games · Leaderboard · Settings · About
 //   Settings   Brightness · Volume · Online · Device · Tools
 //   Online     WiFi Setup · WiFi Status · Check Update · Score Sync
-//   Device     Device Name · Rear Strip
+//   Device     Device Name · Rear Strip · Ship Mode
 //   Tools      Calibrate · Rail Check · Contact Meter · Undo Calibrate · Reset Scores
 //
 // The Games menu is made from the list in games.h. Lifting the ball off the rails for 4 seconds
@@ -15,6 +15,7 @@
 #include "idle_scenes.h"
 #include "leaderboard.h"
 #include "score_sync.h"
+#include "ship_mode.h"
 #include "text_entry.h"
 #include "tool_calibrate.h"
 #include "tool_contact_meter.h"
@@ -169,11 +170,12 @@ const Screen REAR_STRIP_MENU = {"Rear Strip", nullptr, rearStripMenu::tick};
 
 namespace deviceMenu {
   void tick(uint32_t now) {
-    static const char* const ITEMS[] = {"Device Name", "Rear Strip", "< Back"};
+    static const char* const ITEMS[] = {"Device Name", "Rear Strip", "Ship Mode", "< Back"};
     switch (listMenu(now, "DEVICE", ITEMS)) {
       case 0: goScreen(DEVICE_NAME_MENU); break;
       case 1: goScreen(REAR_STRIP_MENU); break;
-      case 2: goScreen(SETTINGS_MENU); break;
+      case 2: goScreen(SHIP_MODE); break;
+      case 3: goScreen(SETTINGS_MENU); break;
     }
   }
 }

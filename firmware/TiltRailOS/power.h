@@ -36,11 +36,10 @@ namespace battery {
     return 100;
   }
 
-  // Each of a pixel's three colors takes 20 mA at full level.
   float stripAmps() {
     uint32_t levels = 0;
     for (int i = 0; i < NUM_LEDS * 3; i++) levels += strip.frontPixels()[i] + strip.rearPixels()[i];
-    return levels * (0.020f / 255.0f);
+    return levels * AMPS_PER_LEVEL;
   }
 
   void update(uint32_t now) {

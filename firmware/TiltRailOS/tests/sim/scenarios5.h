@@ -253,7 +253,7 @@ static void sc_menus_v92() {
   check(pick(2, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings"); run(1300);
   check(pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }), "Device"); run(1300); snap("device");
   check(drew("DEVICE"), "the Device list");
-  check(pick(2, 3, [] { return isOpen(SETTINGS_MENU); }), "< Back"); run(1300);
+  check(pick(3, 4, [] { return isOpen(SETTINGS_MENU); }), "< Back"); run(1300);
   // Tools > Reset Scores, two pages
   check(pick(SET_TOOLS, SET_N, [] { return isOpen(TOOLS_MENU); }), "Tools"); run(1300);
   check(pick(4, 6, [] { return isOpen(RESET_SCORES_MENU); }) && resetScoresMenu::list.page == 0, "Reset Scores"); run(1300);

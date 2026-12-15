@@ -23,6 +23,7 @@ using std::abs;
 using std::max;
 using std::min;
 using std::round;
+#define PI 3.1415926535897932384626433832795
 #define constrain(amt, low, high) ((amt) < (low) ? (low) : ((amt) > (high) ? (high) : (amt)))
 
 // ---- the simulator's side (sim_main.cpp) ----

@@ -61,6 +61,7 @@
 #include "tool_calibrate.h"
 #include "tool_rail_check.h"
 #include "tool_contact_meter.h"
+#include "ship_mode.h"
 #include "internet.h"
 #include "wifi_setup.h"
 #include "wifi_status.h"
@@ -77,10 +78,11 @@ void setup() {
     digitalWrite(pin, LOW);
   }
   for (int pin : {PIN_CHARGING, PIN_USB_POWER, PIN_MOTION}) pinMode(pin, INPUT);
-  strip.begin();
-
   Serial.begin(115200);
   Serial.setTimeout(100);
+  shipMode::stayAsleep();                     // a device in a parcel doesn't get past this line
+  strip.begin();
+
   readLastRun();
   esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
   bool wokenByMotion = cause == ESP_SLEEP_WAKEUP_EXT0, wokenByUsb = cause == ESP_SLEEP_WAKEUP_EXT1;
@@ -116,7 +118,7 @@ void setup() {
   startSound();
   switchOn5V();
   bool hello = wokenByMotion ? autoSleep::wokenByMotion() : !wokenByUsb;
-  if (hello) cue(CUE_WAKE);
+  if (hello && shipMode::state == shipMode::OFF) cue(CUE_WAKE);
   joinWifi();
   delay(900);                                 // time to read the display, and for the rails to settle
 
@@ -128,7 +130,9 @@ void setup() {
   Serial.println("Type h for a list of commands.");
 
   bool newWifi = wifiSetup::justSaved();
-  if (rails::state == rails::NEED_CALIBRATION) {
+  if (shipMode::state != shipMode::OFF) {
+    shipMode::resume();
+  } else if (rails::state == rails::NEED_CALIBRATION) {
     openCalibrate(true, MAIN_MENU);
   } else if (newWifi) {                       // show whether it works, while the ball is still off
     goScreen(WIFI_STATUS);

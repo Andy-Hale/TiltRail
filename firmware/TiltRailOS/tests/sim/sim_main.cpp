@@ -231,6 +231,7 @@ static void sc_calibrate_from_tools() {
 #include "scenarios4.h"
 #include "scenarios5.h"
 #include "scenarios6.h"
+#include "scenarios7.h"
 
 int main(int argc, char** argv) {
   std::map<std::string, std::function<void()>> all = {

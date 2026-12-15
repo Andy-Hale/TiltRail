@@ -641,7 +641,7 @@ static void sc_settings() {
   check(pick(1, 5, [] { return isOpen(SETTINGS_MENU); }), "pick Whisper");
   check(settings.volume == 1, "Whisper is saved");
   // name entry: type A, 7, then DONE
-  check((pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }) && (run(1300), pick(0, 3, [] { return isOpen(DEVICE_NAME_MENU); }))), "Device Name");
+  check((pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }) && (run(1300), pick(0, 4, [] { return isOpen(DEVICE_NAME_MENU); }))), "Device Name");
   run(1300); snap("device name menu");
   check(pick(1, 4, [] { return isOpen(TEXT_ENTRY); }), "Type Custom");
   run(1500); snap("name entry: groups");
@@ -657,7 +657,7 @@ static void sc_settings() {
   snap("name entry: A7 + space");
   check(nameDone([] { return isOpen(DEVICE_MENU); }), "DONE goes back to Device");
   check(!strcmp(settings.name, "A7 "), "the typed name is saved");
-  run(1300); check(pick(2, 3, [] { return isOpen(SETTINGS_MENU); }), "< Back to Settings");
+  run(1300); check(pick(3, 4, [] { return isOpen(SETTINGS_MENU); }), "< Back to Settings");
   // update check with a newer release that fails to download
   simw::wifiUp = true; simw::manifest = manifestFor("v99.9.0");      // a release newer than this firmware
   simw::fwResult = "not a TiltRail file";                          // ...whose file fails its signature check
@@ -799,7 +799,7 @@ static void sc_text_stress() {
   run(8000);
   lift(); runUntil([] { return isOpen(MAIN_MENU); }, 6000); place(21); run(300);
   check(pick(2, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings");
-  check((pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }) && (run(1300), pick(0, 3, [] { return isOpen(DEVICE_NAME_MENU); }))), "Device Name"); run(1500); snap("device name, long name");
+  check((pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }) && (run(1300), pick(0, 4, [] { return isOpen(DEVICE_NAME_MENU); }))), "Device Name"); run(1500); snap("device name, long name");
   check(pick(1, 4, [] { return isOpen(TEXT_ENTRY); }), "Type Custom");
   run(200); strcpy(textEntry::text, "PLASMA-WOMBAT-9"); run(1500); snap("name entry, full buffer");
   check(nameType('K'), "a group and a letter can be picked with the name full");

@@ -285,7 +285,7 @@ namespace sim {
 
   // ---- running the firmware ----
   // loop() has to come round quickly: while it waits, the ball, the lights and the game stand still
-  const uint32_t FREEZE_MS = 100;
+  const uint32_t FREEZE_MS = 130;                      // (switching on the strips takes 100, drawing a message 25)
   void oneLoop() {
     uint64_t t0 = simw::us; auto before = screen;
     simw::longJob = false;
@@ -305,7 +305,11 @@ namespace sim {
     while (simw::us < end) { oneLoop(); if (pred()) return true; }
     return false;
   }
-  void boot(esp_sleep_wakeup_cause_t cause = ESP_SLEEP_WAKEUP_UNDEFINED) { simw::wakeCause = cause; setup(); }
+  void boot(esp_sleep_wakeup_cause_t cause = ESP_SLEEP_WAKEUP_UNDEFINED) {
+    simw::wakeCause = cause; ballOffSince = 0;
+    simw::busLive = simw::sensePower = bus5V = false;      // at a start no pin is driven, and the board's resistors keep everything off
+    setup();
+  }
 
   // ---- the player ----
   void place(double x) { ball.on = true; ball.x = x; ball.v = 0; simw::tiltNow = 0; player.seek = false; player.tilt = 0; }

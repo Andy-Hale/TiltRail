@@ -18,6 +18,7 @@ public:
     flipped = (rot == U8G2_R2);
     u8g2_Setup_sh1106_i2c_128x64_noname_f(&u8g2, rot, simw::u8cb, simw::u8cb);
   }
+  void initDisplay() { simw::oledOn = false; }           // leaves the display off
   void begin() { u8g2_InitDisplay(&u8g2); u8g2_SetPowerSave(&u8g2, 0); u8g2_ClearBuffer(&u8g2); simw::oledOn = true; }
   void setBusClock(uint32_t) {}
   void clearBuffer() { u8g2_ClearBuffer(&u8g2); }

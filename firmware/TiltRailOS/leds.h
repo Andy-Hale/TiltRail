@@ -15,6 +15,7 @@ const float CENTER_LED = LAST_LED / 2.0f;
 
 // The 5 V supply can give 3 A. The LEDs may use 2.7 A of it; one at full white takes 60 mA.
 const int LED_BUDGET_MA = 2700;
+const float AMPS_PER_LEVEL = 0.020f / 255;   // each of an LED's three colors takes 20 mA at level 255
 const uint8_t MAX_BRIGHTNESS = min(255, 255 * LED_BUDGET_MA / (2 * NUM_LEDS * 60));
 const uint8_t LOW_BATTERY_BRIGHTNESS = 100;  // about 2 A at full white
 bool batteryLow = false;                     // set in power.h
