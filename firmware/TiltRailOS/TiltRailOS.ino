@@ -233,7 +233,9 @@
 #define DEV_BENCH 0
 #define DEV_G2    1
 #define DEV_E2    2
-#define DEVICE DEV_BENCH
+#ifndef DEVICE
+#define DEVICE DEV_E2
+#endif
 
 // what follows from the device (use these below, not DEVICE itself)
 #define DEVICE_G2      (DEVICE == DEV_G2)      // sound on the buzzer; no speaker fitted
@@ -250,15 +252,6 @@
 #include "driver/rmt_tx.h"         // v7.5.2: the strips talk to the IDF RMT driver directly
 #include "driver/rmt_encoder.h"
 
-// v7.4.1 calibration aid. Set to 1 ONLY after installing "Adafruit MAX1704X" from
-// Library Manager, and only for the one discharge run that calibrates the divider
-// against the gauge. The shipping build does not need the library or the part.
-#define USE_MAX17048 0
-#if USE_MAX17048
-  #include <Adafruit_MAX1704X.h>
-  Adafruit_MAX17048 maxlipo;
-  bool maxOK = false;
-#endif
 #include <U8g2lib.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -270,7 +263,7 @@
 #endif
 
 const char* OS_NAME    = "TiltRail OS";   // v8.0.1: shown at boot, on the main menu and in About
-#define FW_NUMBER "v9.2.0"
+#define FW_NUMBER "v9.3.0"
 // A handheld names itself (boot screen, About, console) and takes only its own file from an
 // update (FW_DEVICE picks its entry in the release's manifest; see UPDATES further down).
 // The number alone is read when Check Update compares versions.
@@ -547,13 +540,10 @@ DualStrip strip;
 Preferences prefs;
 
 // ---- persisted config ----
-// v8.0.0: the ratio-mode calibration moved to the rail-module slots (see RAILS). c0/c1 stay
-// here for the console's RAW mode. Volume has 5 steps (key "vol2"; the old 4-step "vol"
-// is not read) and brightness starts at 10.
+// v8.0.0: the calibration moved to the rail-module slots (see RAILS). Volume has 5 steps
+// (key "vol2"; the old 4-step "vol" is not read) and brightness starts at 10.
 const uint8_t VOL_STEPS = 5;       // Mute / Whisper / Quiet / Normal / Loud
 struct Cfg {
-  float c0 = 4095.0f, c1 = 0.0f;   // RAW-mode calibration (counts with the ball at each end stop)
-  uint8_t ratio = 1;               // v7.4.0: 1 = 4-wire ratiometric, 0 = raw single-ended
   float vbatCal = 2.00f;           // divider ratio (220k/220k on the board); trim with console m<volts>
   float rPack   = 70.0f;           // v7.5.0: cell + leads + XT30, measured 29 Oct (Power-up step 33)
   uint8_t bright = 60;             // 10..160
@@ -568,9 +558,6 @@ void applyBrightness() { strip.setBrightness(clampBright(cfg.bright)); }
 
 void cfgLoad() {
   prefs.begin("cfg", false);
-  cfg.c0 = prefs.getFloat("c0", 4095.0f);
-  cfg.c1 = prefs.getFloat("c1", 0.0f);
-  cfg.ratio = prefs.getUChar("rat", 1);
   cfg.vbatCal = prefs.getFloat("vcal", 2.00f);
   cfg.rPack   = prefs.getFloat("rpk", 70.0f);
   cfg.bright = prefs.getUChar("br", 60);
@@ -590,8 +577,6 @@ void cfgLoad() {
 void cfgSave() {
   uint8_t keep = crumb; crumb = CR_SAVE;
   prefs.begin("cfg", false);
-  prefs.putFloat("c0", cfg.c0); prefs.putFloat("c1", cfg.c1);
-  prefs.putUChar("rat", cfg.ratio);
   prefs.putFloat("vcal", cfg.vbatCal); prefs.putFloat("rpk", cfg.rPack);
   prefs.putUChar("br", cfg.bright); prefs.putUChar("vol2", cfg.volume);
   prefs.putString("name", cfg.name);
@@ -687,9 +672,8 @@ namespace batt {
 // ============================================================================
 // SENSING
 // ============================================================================
-uint32_t nS = 0;                     // app-logic passes
 uint16_t rawFilt = 0;                // position in 0..4095 "virtual counts" (calibration units)
-bool  present = false, prevPresent = false;
+bool  present = false;
 float ballP = -1.0f;                 // position in LEDs, lightly smoothed - games
 float uiP   = 21.0f;                 // position in LEDs, smoothed more - menus
 
@@ -753,7 +737,7 @@ volatile uint32_t ringN = 0;         // samples written so far
 
 // v8.0.0: the calibration in use - the counts read with the ball resting against the left
 // end stop (calA) and the right one (calB). RAILS sets them: from the fitted rail module's
-// saved calibration, from an estimate when there is none, or from cfg.c0 / c1 in RAW mode.
+// saved calibration, or from an estimate when there is none.
 float calA = 3950.0f, calB = 450.0f;
 float countsToLeds(float c) {
   float den = calB - calA;
@@ -852,8 +836,7 @@ bool updateSense() {
   } else sWip = sWmed = medianOf(w, m);
   if (c) {
     lastWtouch = sWip;
-    float counts = cfg.ratio ? (float)sWip / (float)sTop * 4095.0f
-                             : (sWip >= 3100 ? 4095.0f : sWip * 4095.0f / 3100.0f);  // RAW: wiper alone
+    float counts = (float)sWip / (float)sTop * 4095.0f;
     if (counts > 4095.0f) counts = 4095.0f;
     rawFilt = (uint16_t)(counts + 0.5f);
     rawP = countsToLeds(counts);
@@ -886,7 +869,6 @@ bool updateSense() {
     uiP   = menuF.step(rawP, dt);
     ballV += (dt / (dt + 0.05f)) * ((ballP - was) / dt - ballV);       // v8.1.0
   }
-  prevPresent = present;
   return true;
 }
 // ---- END SENSE CORE ----
@@ -954,7 +936,7 @@ namespace rails {
   Slot slot[SLOTS];
   int active = -1, lastActive = -1;
   uint32_t boots = 0;
-  enum : uint8_t { ST_UNKNOWN, ST_OK, ST_NEED_CAL, ST_OPEN, ST_SENSOR_OFF, ST_ESTIMATE, ST_RAW };
+  enum : uint8_t { ST_UNKNOWN, ST_OK, ST_NEED_CAL, ST_OPEN, ST_SENSOR_OFF, ST_ESTIMATE };
   uint8_t state = ST_UNKNOWN;
   bool firstEver = false;                // NEED_CAL because nothing was ever saved (not a new module)
   uint16_t topNow = 0;                   // the latest steady reading of rail A's top, mV
@@ -1039,7 +1021,6 @@ namespace rails {
 
   // Hand the sense core the calibration that goes with the current state.
   void apply() {
-    if (!cfg.ratio) { calA = cfg.c0; calB = cfg.c1; presentMv = PRESENT_MV; return; }
     if (active >= 0) { calA = slot[active].a; calB = slot[active].b; presentMv = presenceFor(slot[active].lowMv); return; }
     estimate((topNow >= TOP_MIN_MV && topNow <= TOP_OPEN_MV) ? topNow : 2560, calA, calB);
     presentMv = PRESENT_MV;
@@ -1054,7 +1035,6 @@ namespace rails {
   // Decide the state from a steady top reading.
   void evaluate(uint16_t top) {
     topNow = top; oddT0 = 0; firstEver = false;
-    if (!cfg.ratio) { state = ST_RAW; active = -1; apply(); return; }
     if (top < TOP_MIN_MV)  { state = ST_SENSOR_OFF; active = -1; apply(); return; }
     if (top > TOP_OPEN_MV) { state = ST_OPEN; active = -1; apply(); return; }
     int m;
@@ -1110,7 +1090,7 @@ namespace rails {
   // While the main menu is up: notice a module being unplugged or plugged in.
   void watch(uint32_t now) {
     static uint32_t lastT = 0;
-    if (now - lastT < 500 || !cfg.ratio) return;
+    if (now - lastT < 500) return;
     lastT = now;
     topNow = sTop;
     bool open = sTop > TOP_OPEN_MV, off = sTop < TOP_MIN_MV;
@@ -1126,8 +1106,7 @@ namespace rails {
     for (int i = 0; i < SLOTS; i++)
       if (slot[i].fp) Serial.printf("  slot %d: top %u mV  left %.0f  right %.0f  low end %u mV  (before: %.0f / %.0f)\n",
                                     i, slot[i].fp, slot[i].a, slot[i].b, slot[i].lowMv, slot[i].pa, slot[i].pb);
-    Serial.printf("  in use: left %.0f  right %.0f  presence above %u mV   RAW pair: %.0f / %.0f\n",
-                  calA, calB, presentMv, cfg.c0, cfg.c1);
+    Serial.printf("  in use: left %.0f  right %.0f  presence above %u mV\n", calA, calB, presentMv);
   }
 }
 
@@ -1137,8 +1116,7 @@ namespace rails {
 //      top, position x50, smoothed x50, present) - roll the ball and watch
 //   t  LED test: 20 s of dark / white alternating every 2 s, ball held still mid-rail;
 //      prints how far the reading moves when the strips light up
-//   r  toggle RATIO <-> RAW front end  (each keeps its own calibration)
-//   v  toggle the 1 Hz battery line  (set USE_MAX17048=1 to log the gauge beside it)
+//   v  toggle the 1 Hz battery line
 //   q  roll test: one line per roll of the ball (v8.1.0)      L  record 6 s of raw samples as CSV (v8.1.0)
 //   c  print the rail calibrations (every saved rail module, and the one in use)
 //   C  start Calibrate (v8.0.0)      X  erase every saved rail calibration (v8.0.0)
@@ -1246,8 +1224,8 @@ namespace bench {
     if (!capT || capN < capLen) return;
     guardPause(true);                                                // printing 6,000 lines takes a second or two
     Serial.println("#TILTRAIL-CAPTURE 1");
-    Serial.printf("#fw=%s,rate_hz=1000,samples=%lu,ratio=%d,calA=%.1f,calB=%.1f,present_mV=%u,leds=%d,end_rest_over=%.2f,mm_per_led=%.3f\n",
-                  FW_VERSION, (unsigned long)capN, (int)cfg.ratio, calA, calB, presentMv, NUM_LEDS, END_REST_OVER, MM_PER_PX);
+    Serial.printf("#fw=%s,rate_hz=1000,samples=%lu,calA=%.1f,calB=%.1f,present_mV=%u,leds=%d,end_rest_over=%.2f,mm_per_led=%.3f\n",
+                  FW_VERSION, (unsigned long)capN, calA, calB, presentMv, NUM_LEDS, END_REST_OVER, MM_PER_PX);
     Serial.println("#top_mV,wiper_mV");
     uint32_t dumpT0 = millis(); bool cut = false;
     for (uint32_t i = 0; i < capN; i++) {
@@ -1310,20 +1288,14 @@ namespace bench {
 
   void help() {
     Serial.println("\nTiltRail OS console: d stats | q roll test | L raw capture (6 s) | p plotter | t LED test | "
-                   "r ratio/raw | v battery | c calibration | C calibrate | X erase calibrations | y music scale | "
+                   "v battery | c calibration | C calibrate | X erase calibrations | y music scale | "
                    "m3.531 VBAT cal | k70 pack mOhm | U update key test | K sync signing test | S sleep | h help");
   }
 
   void service(uint32_t now) {
     while (Serial.available()) {
       char ch = Serial.read();
-      if (ch == 'r') {
-        cfg.ratio = cfg.ratio ? 0 : 1; cfgSave(); reset(); t0 = now;
-        rails::evaluate(sTop);
-        Serial.printf("\n>> %s   cal %.0f -> %.0f%s\n",
-          cfg.ratio ? "RATIOMETRIC (wiper / top)" : "RAW (wiper alone)",
-          calA, calB, (cfg.ratio && rails::active < 0) ? "   [no saved calibration for these rails]" : "");
-      } else if (ch == 'd') {
+      if (ch == 'd') {
         stats = !stats; reset(); t0 = now;
         Serial.println(stats ? "\n>> stats ON  (hold the ball still, or roll it)" : "\n>> stats OFF");
       } else if (ch == 'q') {
@@ -1342,8 +1314,7 @@ namespace bench {
         Serial.println(battLog ? "\n>> battery log ON" : "\n>> battery log OFF");
       } else if (ch == 'c') {
         rails::print();
-        Serial.printf("  mode %s   VBAT cal %.4f   pack R %.0f mOhm\n",
-                      cfg.ratio ? "RATIO" : "RAW", cfg.vbatCal, cfg.rPack);
+        Serial.printf("  VBAT cal %.4f   pack R %.0f mOhm\n", cfg.vbatCal, cfg.rPack);
       } else if (ch == 'C') {
         Serial.println("\n>> starting Calibrate");
         calRequest = true;
@@ -1388,10 +1359,6 @@ namespace bench {
                     digitalRead(PGOOD_PIN) == LOW ? "  USB" : "",
                     digitalRead(CHG_PIN) == LOW ? "  CHARGING" : "",
                     lowBatt ? "  LOW" : "");
-#if USE_MAX17048
-      if (maxOK) Serial.printf("   | MAX17048  %.3f V  %.1f%%",
-                               maxlipo.cellVoltage(), maxlipo.cellPercent());
-#endif
       Serial.println();
     }
     if (!stats) { reset(); return; }
@@ -1403,9 +1370,9 @@ namespace bench {
     // ("--" when it was at rest); "contact" is the old figure, kept so runs can be compared
     char sc[12]; uint32_t rs = rollSamples - roll0;
     if (rs >= 100) snprintf(sc, sizeof sc, "%5.1f%%", contactScore(rs, rollBad - rollBad0)); else snprintf(sc, sizeof sc, "   -- ");
-    Serial.printf("%-5s top=%4u wiper=%4u mV | P=%6.2f | raw sd=%5.3f px (%4.2f mm) p-p=%5.2f px | "
+    Serial.printf("top=%4u wiper=%4u mV | P=%6.2f | raw sd=%5.3f px (%4.2f mm) p-p=%5.2f px | "
                   "smoothed sd=%5.3f px | contact %5.1f%% | score %s | LEDs %.2f A | LED stalls %lu%s\n",
-      cfg.ratio ? "RATIO" : "RAW", sTop, sWip, rm,
+      sTop, sWip, rm,
       rv > 0 ? sqrt(rv) : 0.0, (rv > 0 ? sqrt(rv) : 0.0) * MM_PER_PX, pmax - pmin,
       fv > 0 ? sqrt(fv) : 0.0, samples ? 100.0 * (1.0 - (double)gaps / samples) : 0.0, sc, batt::iLed,
       (unsigned long)strip.stalls, !ratioOK ? "  << top under 2,000 mV: sensor off?" : "");
@@ -3973,13 +3940,12 @@ namespace calib {
   }
 
   void save(uint32_t now) {
-    if (cfg.ratio) rails::store(topAtCal, cA, cB, lowMv);
-    else { cfg.c0 = cA; cfg.c1 = cB; cfgSave(); rails::apply(); }
+    rails::store(topAtCal, cA, cB, lowMv);
     driftEvents = 0; driftAsked = false;                   // a fresh calibration: start the drift watch again
     saved = true; forced = false;
     Serial.printf("\n>> calibrated: left %.0f  right %.0f  top %u mV  low end %u mV\n", cA, cB, topAtCal, lowMv);
     jingleUp();
-    finish("CALIBRATED", cfg.ratio ? "saved for these rails" : "saved (RAW mode)", backScr);
+    finish("CALIBRATED", "saved for these rails", backScr);
     (void)now;
   }
 
@@ -4022,7 +3988,7 @@ namespace calib {
     case END_B: {
       bool first = (st == END_A);
       const float full = 4095.0f;
-      const float hiEnd = (cfg.ratio ? 0.80f : 0.68f) * full, loEnd = 0.30f * full, farEnough = (cfg.ratio ? 0.50f : 0.45f) * full;
+      const float hiEnd = 0.80f * full, loEnd = 0.30f * full, farEnough = 0.50f * full;
       // could the reading be an end stop at all? A ball resting mid-rail is not, and its
       // "hold still" bar must not fill: the hint shows in its place.
       bool plausible = present && (first ? (rawFilt > hiEnd || rawFilt < loEnd) : (fabsf((float)rawFilt - cA) >= farEnough));
@@ -4041,14 +4007,14 @@ namespace calib {
           cB = c; mvB = mv; topAtCal = sTop; lowMv = mvA < mvB ? mvA : mvB;
           cueRate(CUE_STEP, 1.12f, 1175, 90);
           warn[0] = 0;
-          if (cfg.ratio && topAtCal > 2800)
+          if (topAtCal > 2800)
             snprintf(warn, sizeof warn, "rail top reads %u mV (2800 max). see README R8/R9 table", topAtCal);
-          else if (cfg.ratio && lowMv < 150)
+          else if (lowMv < 150)
             snprintf(warn, sizeof warn, "low end reads %u mV (150 min). see README R8/R9 table", lowMv);
-          if (cfg.ratio && lowMv > 0)
+          if (lowMv > 0)
             Serial.printf("\n>> rail A is about %.0f ohm if R8/R9 are the factory 1.47k/480 (README jumper table)\n",
                           480.0f * (topAtCal - lowMv) / lowMv);
-          calA = cA; calB = cB; presentMv = cfg.ratio ? rails::presenceFor(lowMv) : PRESENT_MV;   // live, not saved yet
+          calA = cA; calB = cB; presentMv = rails::presenceFor(lowMv);   // live, not saved yet
           if (warn[0]) { st = WARN; t0 = now; strip.clear(); strip.show(); oledMsg2("CHECK JUMPERS", warn); }
           else { st = TRY; t0 = now; oledMsg2("TRY IT", "the light should follow the ball"); }
         }
@@ -6170,10 +6136,6 @@ void setup() {
     esp_log_level_set("rmt", ESP_LOG_NONE);   // stalls are reported by TiltRail OS itself
   } else Serial.println("LEDs: RMT channels failed to start - the strips stay dark");
   imu::begin();
-#if USE_MAX17048
-  maxOK = maxlipo.begin();
-  Serial.println(maxOK ? "MAX17048 found (calibration mode)" : "MAX17048 NOT found");
-#endif
   oledMsg2(wake == ESP_SLEEP_WAKEUP_EXT0 ? "GOOD MORNING" : OS_NAME, FW_VERSION);
   audioBegin();                       // I2S runs from here on; the amp stays muted until the bus is up
                                       // (DEVICE_G2: sets up the buzzer's PWM instead; the amp stays off)
@@ -6475,8 +6437,7 @@ void loop() {
         int pct = batt::pctShown();
         if (pct >= 0) snprintf(l3, sizeof l3, "battery %d%%%s", pct, chargingNow() ? " charging" : usbPresent() ? " on USB" : "");
         else          snprintf(l3, sizeof l3, "no battery found");
-        if (!cfg.ratio) snprintf(rl, sizeof rl, "rails: RAW mode");
-        else if (rails::active >= 0) snprintf(rl, sizeof rl, "rails: set %d of %d saved", rails::active + 1, rails::used());
+        if (rails::active >= 0) snprintf(rl, sizeof rl, "rails: set %d of %d saved", rails::active + 1, rails::used());
         else if (rails::state == rails::ST_OPEN) snprintf(rl, sizeof rl, "rails: none found");
         else snprintf(rl, sizeof rl, "rails: not calibrated");
         oled.clearBuffer();
@@ -6506,7 +6467,6 @@ void loop() {
     default: break;
     }
   }
-  nS++;
   crumb = CR_IDLE;
   loopBeatMs = millis();                                           // v7.5.2: the guard's heartbeat
   delayMicroseconds(500);

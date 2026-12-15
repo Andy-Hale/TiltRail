@@ -846,8 +846,6 @@ static void sc_console() {
 #endif
   check(y.find("Music test scale") != std::string::npos && simw::toneChanges > tones + 3 && scr == SCR_MENU, "y plays the music scale and returns");
   check(send("U").find("update key self-test: PASS") != std::string::npos, "U runs the update key self-test");
-  send("r"); check(cfg.ratio == 0 && rails::state == rails::ST_RAW, "r switches to RAW");
-  send("r"); check(cfg.ratio == 1 && rails::state == rails::ST_OK, "r switches back, calibration found again");
   send("m3.90"); check(std::fabs(cfg.vbatCal * batt::vPin - 3.90f) < 0.02f, "m sets the VBAT calibration");
   send("k85");  check(std::fabs(cfg.rPack - 85) < 0.5f, "k sets the pack resistance");
   send("X");
