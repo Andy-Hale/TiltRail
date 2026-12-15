@@ -3,7 +3,7 @@
 // ============================================================================
 // APP: LUMEN CHASE (game logic from v6.1, screens fixed, big score font)
 // ============================================================================
-namespace chase {
+namespace lumenChase {
   const uint32_t GAME_MS = 70000UL, DWELL_MS = 1000, GRACE_MS = 150;   // 70s game (2026 request)
   const uint32_t SHOW_MS = 3000;
   const int W_START = 7, W_END = 3, MIN_JUMP = 8;                      // difficulty floor: 3-LED zones
@@ -25,24 +25,24 @@ namespace chase {
     char s[24];
     oled.clearBuffer();
     oled.setFont(u8g2_font_ncenB14_tr);
-    oCenter("LUMEN", 16); oCenter("CHASE", 34);          // two lines: never clips
+    drawCentered("LUMEN", 16); drawCentered("CHASE", 34);          // two lines: never clips
     oled.setFont(u8g2_font_6x10_tr);
-    snprintf(s, sizeof s, "HIGH %d", high); oCenter(s, 48);
-    if (blink) oCenter("hold ball to start", 62);        // 18 chars: fits
+    snprintf(s, sizeof s, "HIGH %d", high); drawCentered(s, 48);
+    if (blink) drawCentered("hold ball to start", 62);        // 18 chars: fits
     oled.sendBuffer();
   }
   void oledCountdown(int k) {
     oled.clearBuffer();
     if (k > 0) { char s[12]; snprintf(s, sizeof s, "%d", k);
-      oled.setFont(u8g2_font_logisoso24_tn); oCenter(s, 44); }
-    else { oled.setFont(u8g2_font_ncenB14_tr); oCenter("GO!", 40); }
+      oled.setFont(u8g2_font_logisoso24_tn); drawCentered(s, 44); }
+    else { oled.setFont(u8g2_font_ncenB14_tr); drawCentered("GO!", 40); }
     oled.sendBuffer();
   }
   void oledPlay(int secLeft) {
     char t[16], s[20];
     snprintf(t, sizeof t, "%d:%02d", secLeft / 60, secLeft % 60);
     oled.clearBuffer();
-    oled.setFont(u8g2_font_logisoso24_tn); oCenter(t, 30);
+    oled.setFont(u8g2_font_logisoso24_tn); drawCentered(t, 30);
     oled.setFont(u8g2_font_10x20_tr);                    // BIG score (per request)
     snprintf(s, sizeof s, "%d", score); oled.drawStr(0, 62, s);
     oled.setFont(u8g2_font_6x10_tr);
@@ -55,12 +55,12 @@ namespace chase {
     oled.clearBuffer();
     if (newHigh && flashOn) { oled.setDrawColor(1); oled.drawBox(0, 0, 128, 64); oled.setDrawColor(0); }
     oled.setFont(u8g2_font_6x10_tr);
-    oCenter(newHigh ? "NEW HIGH SCORE!" : "GAME OVER", 10);
+    drawCentered(newHigh ? "NEW HIGH SCORE!" : "GAME OVER", 10);
     oled.setFont(u8g2_font_logisoso24_tn);
-    snprintf(s, sizeof s, "%d", score); oCenter(s, 40);
+    snprintf(s, sizeof s, "%d", score); drawCentered(s, 40);
     oled.setFont(u8g2_font_5x7_tr);
-    snprintf(s, sizeof s, "high %d", high); oCenter(s, 52);
-    oCenter("again: roll onto GREEN", 62);
+    snprintf(s, sizeof s, "high %d", high); drawCentered(s, 52);
+    drawCentered("again: roll onto GREEN", 62);
     oled.setDrawColor(1);
     oled.sendBuffer();
   }
@@ -79,20 +79,20 @@ namespace chase {
       float c = random(0, NUM_LEDS);
       float half = zoneW / 2.0f;
       if (c - half < 0 || c + half > NUM_LEDS - 1) continue;
-      if (present && fabsf(c - ballP) < MIN_JUMP) continue;
+      if (present && fabsf(c - ballPos) < MIN_JUMP) continue;
       zoneC = c; break;
     }
     clampZone(); dwelling = false;
   }
   // a point: two rising beeps, higher for a narrower zone, then the new zone's own
   void pointSound(int pts) {
-    static SfxStep tune[3];
+    static TuneStep tune[3];
     tune[0] = {(uint16_t)(660 + pts * 60), 80};
     tune[1] = {(uint16_t)(990 + pts * 90), 95};
     tune[2] = {523, 70};
-    sfx::play(tune, 3, buzz);
+    tune::play(tune, 3, beep);
   }
-  bool inZone() { return present && fabsf(ballP - zoneC) <= zoneW / 2.0f + 0.25f; }
+  bool inZone() { return present && fabsf(ballPos - zoneC) <= zoneW / 2.0f + 0.25f; }
 
   void renderPlay(uint32_t now, uint32_t elapsed) {
     strip.clear();
@@ -138,7 +138,7 @@ namespace chase {
       if (now - lastOled >= 800) { oledFlash = !oledFlash; oledAttract(oledFlash); lastOled = now; }
       if (present) {                                     // start-hold anywhere (v7.2.3)
         // v8.0.0: the hold can't start in the first 1.5 s, so the title and high score are seen
-        if (holdP < 0 || fabsf(ballP - holdP) > 1.5f || now - enterT < 1500) { holdP = ballP; holdT0 = now; }
+        if (holdP < 0 || fabsf(ballPos - holdP) > 1.5f || now - enterT < 1500) { holdP = ballPos; holdT0 = now; }
         else if (now - holdT0 >= 1000) { st = COUNTDOWN; stateT0 = now; holdP = -1; lastTick = 0; }
       } else holdP = -1;
       break; }
@@ -159,7 +159,7 @@ namespace chase {
       strip.show();
       if (el >= 2800) {
         st = PLAY; stateT0 = now; score = 0; newHigh = false;
-        zoneW = W_START; spawnZone(); buzz(523, 60); lastSecLeft = -1;
+        zoneW = W_START; spawnZone(); beep(523, 60); lastSecLeft = -1;
       }
       break; }
 
@@ -188,7 +188,7 @@ namespace chase {
       int secLeft = (int)((GAME_MS - elapsed) / 1000);
       if (secLeft != lastSecLeft) {
         lastSecLeft = secLeft; oledPlay(secLeft);
-        if (secLeft <= 10 && secLeft > 0 && !sfx::busy()) buzz(1200, 25);
+        if (secLeft <= 10 && secLeft > 0 && !tune::busy()) beep(1200, 25);
       }
       if (now - lastFrame >= 8) { renderPlay(now, elapsed); lastFrame = now; }
       break; }

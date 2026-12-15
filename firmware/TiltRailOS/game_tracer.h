@@ -16,7 +16,7 @@ namespace tracer {
   int recN; uint32_t t0, lastSamp, lastFrame, lastOled, holdT0;
   float lastLeadP, sumErr, teamPts; int nErr, nLock;
 
-  void enter() { st = MODE; listReset(); }
+  void enter() { st = MODE; restartList(); }
   const char* modeTop(int i) {
     static const char* const T[3] = {"stay close: team score", "leader shakes follower", ""};
     return T[i < 3 ? i : 2];
@@ -39,12 +39,12 @@ namespace tracer {
       break; }
 
     case INTRO:
-      if (now - t0 >= 2600) { st = LEADIN; t0 = now; oledMsg2("LEADER: READY", "recording in 3 s"); cue(CUE_READY, 523, 100); }
+      if (now - t0 >= 2600) { st = LEADIN; t0 = now; showMessage("LEADER: READY", "recording in 3 s"); cue(CUE_READY, 523, 100); }
       break;
 
     case LEADIN:
       if (now - t0 >= 3000) {
-        st = RECORD; t0 = now; lastSamp = 0; recN = 0; lastLeadP = present ? ballP : 21;
+        st = RECORD; t0 = now; lastSamp = 0; recN = 0; lastLeadP = present ? ballPos : 21;
         cue(CUE_GO, 1046, 200);
       }
       break;
@@ -52,7 +52,7 @@ namespace tracer {
     case RECORD: {
       if (now - lastSamp >= 50 && recN < NSAMP) {
         lastSamp = now;
-        float p = present ? ballP : lastLeadP;
+        float p = present ? ballPos : lastLeadP;
         lastLeadP = p;
         rec[recN++] = (uint8_t)(fminf(fmaxf(p, 0), 42.0f) * 4.0f + 2.0f);
       }
@@ -67,12 +67,12 @@ namespace tracer {
       if (now - lastOled >= 500) {
         lastOled = now;
         char b[40]; snprintf(b, sizeof b, "recording: %d s left", (NSAMP - recN) / 20);
-        oledMsg2("LEADER", b);
+        showMessage("LEADER", b);
       }
       if (recN >= NSAMP) {
         st = HANDOFF; t0 = now; holdT0 = 0;
-        absentHoldUntil = now + 25000;         // the rig is changing hands
-        oledMsg2("PASS THE RIG", "follower: hold the ball on the blue light");
+        ballMayBeOffUntil = now + 25000;         // the rig is changing hands
+        showMessage("PASS THE RIG", "follower: hold the ball on the blue light");
         jingleUp();
       }
       break; }
@@ -87,8 +87,8 @@ namespace tracer {
         strip.show();
       }
       if (ballStableNear(ghostAt(0), 2.5f, 800, now, holdT0) || now - t0 >= 25000) {
-        st = FOLLOWIN; t0 = now; absentHoldUntil = 0;
-        oledMsg2("FOLLOW THE GHOST", "starting in 3 s"); cue(CUE_READY, 523, 100);
+        st = FOLLOWIN; t0 = now; ballMayBeOffUntil = 0;
+        showMessage("FOLLOW THE GHOST", "starting in 3 s"); cue(CUE_READY, 523, 100);
       }
       break;
 
@@ -113,14 +113,14 @@ namespace tracer {
         char a[22], b[64];
         if (coop) {
           int sc = (int)teamPts;
-          int best = scoreGet("tracer", 0);
-          if (sc > best) { scorePut("tracer", sc); best = sc; }
+          int best = bestScore("tracer", 0);
+          if (sc > best) { saveBestScore("tracer", sc); best = sc; }
           snprintf(a, sizeof a, "TEAM SCORE %d", sc);
           snprintf(b, sizeof b, "together %d%% of the time. best %d", sync, best);
-          oledMsg2(a, b);
+          showMessage(a, b);
         } else {
           snprintf(b, sizeof b, "average gap %.1f LEDs. under 3.0: follower wins", avgErr);
-          oledMsg2(avgErr > 3.0f ? "LEADER WINS" : "FOLLOWER WINS", b);
+          showMessage(avgErr > 3.0f ? "LEADER WINS" : "FOLLOWER WINS", b);
         }
         jingleUp();
         break;
@@ -128,7 +128,7 @@ namespace tracer {
       float pg = ghostAt(idx);
       if (now - lastSamp >= 50) {
         lastSamp = now;
-        float e = present ? fabsf(pg - ballP) : 8.0f;
+        float e = present ? fabsf(pg - ballPos) : 8.0f;
         if (e > 8) e = 8;
         sumErr += e; nErr++;
         if (e < 2.5f) nLock++;
@@ -144,15 +144,15 @@ namespace tracer {
       }
       if (now - lastOled >= 500) {
         lastOled = now;
-        float e = present ? fabsf(pg - ballP) : 8.0f;
+        float e = present ? fabsf(pg - ballPos) : 8.0f;
         oled.clearBuffer();
         oled.setFont(u8g2_font_6x10_tr);
-        oCenter(coop ? "STAY LOCKED!" : "DON'T LOSE IT!", 12);
+        drawCentered(coop ? "STAY LOCKED!" : "DON'T LOSE IT!", 12);
         oled.drawFrame(14, 26, 100, 10);
         int w = (int)fminf(e / 8.0f * 100, 100);
         if (w < 100) oled.drawBox(14, 26, 100 - w, 10);      // fuller bar = better tracking
         char b[20]; snprintf(b, sizeof b, "%d s left", (NSAMP - idx) / 20);
-        oCenter(b, 56);
+        drawCentered(b, 56);
         oled.sendBuffer();
       }
       break; }

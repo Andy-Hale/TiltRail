@@ -23,21 +23,21 @@ static std::string stdB64(const uint8_t* p, int n) {      // a second base64, to
 static bool openSync() {
   return pick(2, 4, [] { return scr == SCR_SETTINGS; }) && openOnline(ONL_SYNC, [] { return scr == SCR_SYNC; });
 }
-static bool sendNow() { return pick(2, 4, [] { return scoresync::phase == scoresync::PH_DONE; }); }
-static bool backToList() { return runUntil([] { return scr == SCR_SYNC && scoresync::phase == scoresync::PH_MENU; }, 6000); }
+static bool sendNow() { return pick(2, 4, [] { return scoreSync::phase == scoreSync::PH_DONE; }); }
+static bool backToList() { return runUntil([] { return scr == SCR_SYNC && scoreSync::phase == scoreSync::PH_MENU; }, 6000); }
 #define SYNC_MSG_HEAD "tiltrail-score-v1|AJH|" SYNC_HW "|" FW_NUMBER "|" SYNC_GEOM "|"
 
 static void sc_score_sync() {
   bootCalibrated(21);
   simw::wifiUp = true; simw::postCode = 200; simw::postAnswer = "ok\nrecall 3 12 14 BOB\n";
-  check(!scoresync::on && !scoresync::tag[0] && !scoresync::haveKey, "a new device: Score Sync is off, with no tag and no key");
+  check(!scoreSync::on && !scoreSync::tag[0] && !scoreSync::haveKey, "a new device: Score Sync is off, with no tag and no key");
 
   // ---- off: nothing leaves the device
-  scorePut("recall", 7); goScreen(SCR_MENU); run(1500);
+  saveBestScore("recall", 7); goScreen(SCR_MENU); run(1500);
   check(simw::posts == 0 && scr == SCR_MENU, "off: a new best is not sent");
   check(openSync(), "Settings > Online > Score Sync");
   run(1300); snap("score sync: off");
-  check(drew("SCORE SYNC") && !strcmp(scoresync::items[0], "Sync: Off") && !strcmp(scoresync::items[1], "Tag: (none)") && !strcmp(scoresync::items[2], "Send Now") && !strcmp(scoresync::items[3], "< Back"), "the screen's items");
+  check(drew("SCORE SYNC") && !strcmp(scoreSync::items[0], "Sync: Off") && !strcmp(scoreSync::items[1], "Tag: (none)") && !strcmp(scoreSync::items[2], "Send Now") && !strcmp(scoreSync::items[3], "< Back"), "the screen's items");
   check(sendNow(), "Send Now while off");
   check(drew("SYNC IS OFF") && simw::posts == 0, "says it is off, and sends nothing");
   check(backToList(), "and goes back to the list");
@@ -45,29 +45,29 @@ static void sc_score_sync() {
   // ---- turning it on asks for a tag first
   check(pick(0, 4, [] { return scr == SCR_NAMETYPE; }), "Sync, with no tag yet, opens the tag entry");
   run(1300); snap("tag entry");
-  check(drew("tag: _") && nameEntry::forTag, "the entry screen asks for a tag");
+  check(drew("tag: _") && textEntry::forTag, "the entry screen asks for a tag");
   check(nameType('A'), "A");
   check(nameDone([] { return scr == SCR_SYNC; }), "DONE with one letter goes back");
-  check(!scoresync::on && !scoresync::tag[0] && simw::syncKeysMade == 0, "and nothing is turned on");
+  check(!scoreSync::on && !scoreSync::tag[0] && simw::syncKeysMade == 0, "and nothing is turned on");
   run(1300);
   check(pick(0, 4, [] { return scr == SCR_NAMETYPE; }), "Sync again");
   run(1300);
   check(nameType('A'), "A");
   check(nameType('J'), "J");
-  check(nameType('Z') && !strcmp(nameEntry::buf, "AJZ"), "Z (alone on the second page)");
-  check(pick(4, 6, [] { return nameEntry::page == 1; }), "More"); run(1300); snap("tag entry: second page");
-  check(pick(2, 4, [] { return nameEntry::len == 2; }), "DELETE removes the Z"); run(1300);
-  check(pick(3, 4, [] { return nameEntry::page == 0; }), "< Back"); run(1300);
+  check(nameType('Z') && !strcmp(textEntry::buf, "AJZ"), "Z (alone on the second page)");
+  check(pick(4, 6, [] { return textEntry::page == 1; }), "More"); run(1300); snap("tag entry: second page");
+  check(pick(2, 4, [] { return textEntry::len == 2; }), "DELETE removes the Z"); run(1300);
+  check(pick(3, 4, [] { return textEntry::page == 0; }), "< Back"); run(1300);
   check(nameType('H'), "H");
-  check(nameType('Y') && !strcmp(nameEntry::buf, "AJH"), "a fourth letter is not taken");
+  check(nameType('Y') && !strcmp(textEntry::buf, "AJH"), "a fourth letter is not taken");
   snap("tag entry: AJH");
   check(nameDone([] { return scr == SCR_SYNC; }), "DONE");
-  check(scoresync::on && !strcmp(scoresync::tag, "AJH") && scoresync::haveKey && simw::syncKeysMade == 1, "the tag is kept, Sync is on, the key pair is made once");
-  check(!strcmp(scoresync::dev, "5150abcdef01"), "the device knows its public id");
+  check(scoreSync::on && !strcmp(scoreSync::tag, "AJH") && scoreSync::haveKey && simw::syncKeysMade == 1, "the tag is kept, Sync is on, the key pair is made once");
+  check(!strcmp(scoreSync::dev, "5150abcdef01"), "the device knows its public id");
   check(simw::nvs["sync"]["tag"] == "AJH" && simw::nvs["sync"]["on"] == "1" && simw::nvs["sync"]["priv"].size() == 64 && simw::nvs["sync"]["pub"].size() == 130, "all of it is saved");
   check(simw::posts == 0, "nothing is sent until the menu comes back or Send Now is picked");
   run(1300); snap("score sync: on");
-  check(!strcmp(scoresync::items[0], "Sync: On") && !strcmp(scoresync::items[1], "Tag: AJH"), "the list shows On and the tag");
+  check(!strcmp(scoreSync::items[0], "Sync: On") && !strcmp(scoreSync::items[1], "Tag: AJH"), "the list shows On and the tag");
 
   // ---- Send Now: one waiting score
   check(sendNow(), "Send Now");
@@ -80,57 +80,57 @@ static void sc_score_sync() {
   check(simw::lastPostBody == want, "the request's text, byte for byte (and the firmware's base64)");
   snap("score sync: sent");
   check(drew("SCORES SENT") && drew("RECALL: rank 3 of 12"), "the answer is shown: rank 3 of 12");
-  check(scoresync::sent[2] == 7 && simw::nvs["sync"]["recall"] == "7", "the device remembers what the relay has");
+  check(scoreSync::sent[2] == 7 && simw::nvs["sync"]["recall"] == "7", "the device remembers what the relay has");
   check(backToList(), "back to the list after the message");
   check(sendNow() && drew("NOTHING NEW") && simw::posts == 1, "Send Now again: nothing new, no request");
   check(backToList(), "back to the list");
 
   // ---- after a game with new bests: sent when the menu comes back
-  chase::high = 120; chase::saveHigh(); scorePut("lava2", 300); scorePut("summit", 21); scorePut("mp3", 251);
-  scorePut("tracer", 0); scorePut("mp0", 5);                                 // nothing, and a time below the limit: not sent
+  lumenChase::high = 120; lumenChase::saveHigh(); saveBestScore("lava2", 300); saveBestScore("summit", 21); saveBestScore("mp3", 251);
+  saveBestScore("tracer", 0); saveBestScore("mp0", 5);                                 // nothing, and a time below the limit: not sent
   simw::postAnswer = "ok\nchase 2 5 1500 BOB\nlava 1 3 300 AJH\nsummit 0 20 19 KIM\nalong3 old\n";
   check(pick(3, 4, [] { return scr == SCR_ONLINE; }), "Back"); run(1300);
   check(pick(4, 5, [] { return scr == SCR_SETTINGS; }), "Back from Online"); run(1300);
   forgetText("Score Sync");
   check(pick(SET_BACK, SET_N, [] { return scr != SCR_SETTINGS; }), "Back from Settings");
-  check(runUntil([] { return scr == SCR_SYNC && scoresync::phase == scoresync::PH_DONE; }, 4000), "at the menu, the waiting scores are sent first");
+  check(runUntil([] { return scr == SCR_SYNC && scoreSync::phase == scoreSync::PH_DONE; }, 4000), "at the menu, the waiting scores are sent first");
   check(simw::posts == 2 && simw::lastSigned == SYNC_MSG_HEAD "chase:1:120,lava:1:300,summit:1:21,along3:1:251", "four scores in one request, in the games' order");
   { FILE* f = fopen((outDir + "/sync_post_body.json").c_str(), "w"); fputs(simw::lastPostBody.c_str(), f); fclose(f);
     f = fopen((outDir + "/sync_post_signed.txt").c_str(), "w"); fputs(simw::lastSigned.c_str(), f); fclose(f); }
   snap("score sync: after a game");
   check(drew("SCORES SENT") && drew("4 scores. LAVA: rank") && drew("1 of 3"), "the best rank is shown");
   check(runUntil([] { return scr == SCR_MENU; }, 6000), "then the main menu");
-  check(scoresync::sent[0] == 120 && scoresync::sent[1] == 300 && scoresync::sent[3] == 21 && scoresync::sent[8] == 251, "all four are marked as sent, also the one with old rules and the one off the board");
+  check(scoreSync::sent[0] == 120 && scoreSync::sent[1] == 300 && scoreSync::sent[3] == 21 && scoreSync::sent[8] == 251, "all four are marked as sent, also the one with old rules and the one off the board");
   run(6000);
   goScreen(SCR_GAMES); run(1500); goScreen(SCR_MENU); run(1500);
   check(simw::posts == 2, "nothing is sent twice");
 
   // ---- the relay refuses
-  scorePut("recall", 9); simw::postCode = 400; simw::postAnswer = "err tag tag not allowed\n";
-  scoresync::autoAfter = millis(); forgetText("Score Sync");
+  saveBestScore("recall", 9); simw::postCode = 400; simw::postAnswer = "err tag tag not allowed\n";
+  scoreSync::autoAfter = millis(); forgetText("Score Sync");
   goScreen(SCR_GAMES);
-  check(runUntil([] { return scr == SCR_SYNC && scoresync::phase == scoresync::PH_DONE; }, 4000), "a new best: sent when the games list comes back");
+  check(runUntil([] { return scr == SCR_SYNC && scoreSync::phase == scoreSync::PH_DONE; }, 4000), "a new best: sent when the games list comes back");
   snap("score sync: refused");
   check(simw::posts == 3 && drew("NOT ACCEPTED") && drew("tag not allowed"), "a refusal shows the relay's reason");
   check(runUntil([] { return scr == SCR_GAMES; }, 6000), "then back to the games list");
   // the ball is lifted while the message shows: the menu comes back, and Score Sync opened by hand later is the list
-  scorePut("recall", 10); scoresync::autoAfter = millis(); simw::postCode = 200; simw::postAnswer = "ok\nrecall 2 12 14 BOB\n";
+  saveBestScore("recall", 10); scoreSync::autoAfter = millis(); simw::postCode = 200; simw::postAnswer = "ok\nrecall 2 12 14 BOB\n";
   goScreen(SCR_MENU);
-  check(runUntil([] { return scr == SCR_SYNC && scoresync::phase == scoresync::PH_DONE; }, 4000) && simw::posts == 4, "another new best is sent at the menu");
+  check(runUntil([] { return scr == SCR_SYNC && scoreSync::phase == scoreSync::PH_DONE; }, 4000) && simw::posts == 4, "another new best is sent at the menu");
   goScreen(SCR_MENU); run(800);
   goScreen(SCR_SYNC); run(800);
-  check(scr == SCR_SYNC && scoresync::phase == scoresync::PH_MENU && simw::posts == 4, "leaving in the middle of the message does no harm");
+  check(scr == SCR_SYNC && scoreSync::phase == scoreSync::PH_MENU && simw::posts == 4, "leaving in the middle of the message does no harm");
   goScreen(SCR_GAMES); run(800);
-  scorePut("recall", 11); simw::postCode = 400; simw::postAnswer = "err tag tag not allowed\n"; scoresync::autoAfter = millis();
+  saveBestScore("recall", 11); simw::postCode = 400; simw::postAnswer = "err tag tag not allowed\n"; scoreSync::autoAfter = millis();
   goScreen(SCR_GAMES);
-  check(runUntil([] { return scr == SCR_SYNC && scoresync::phase == scoresync::PH_DONE; }, 4000) && simw::posts == 5, "and a refusal again");
+  check(runUntil([] { return scr == SCR_SYNC && scoreSync::phase == scoreSync::PH_DONE; }, 4000) && simw::posts == 5, "and a refusal again");
   check(runUntil([] { return scr == SCR_GAMES; }, 6000), "back to the games list");
-  check(scoresync::sent[2] == 10 && scoresync::pending(2), "the refused score still waits");
+  check(scoreSync::sent[2] == 10 && scoreSync::pending(2), "the refused score still waits");
   goScreen(SCR_MENU); run(2000); goScreen(SCR_GAMES); run(2000);
   check(simw::posts == 5, "but it is not tried again at once");
 
   // ---- no answer: after a game it says nothing; Send Now says so
-  simw::postCode = -1; scoresync::autoAfter = millis();
+  simw::postCode = -1; scoreSync::autoAfter = millis();
   goScreen(SCR_MENU); run(2500);
   check(simw::posts == 6 && scr == SCR_MENU && !drew("NOT SENT"), "no answer after a game: no message, the menu comes back");
   goScreen(SCR_MENU); run(2000);
@@ -141,7 +141,7 @@ static void sc_score_sync() {
   simw::wifiUp = false;
   check(sendNow() && simw::posts == 7 && drew("NO WIFI"), "Send Now without WiFi");
   check(backToList(), "back to the list");
-  check(!scoresync::autoDue(), "and nothing is tried by itself without WiFi");
+  check(!scoreSync::autoDue(), "and nothing is tried by itself without WiFi");
   simw::wifiUp = true;
 
   // ---- a failed signature sends nothing
@@ -151,49 +151,49 @@ static void sc_score_sync() {
   simw::signOk = true;
 
   // ---- a new tag is sent with every score
-  scoresync::setTag("ZED");
-  check(scoresync::tagDirty && scoresync::pending(0) && scoresync::pending(1), "a new tag makes every score wait again");
+  scoreSync::setTag("ZED");
+  check(scoreSync::tagDirty && scoreSync::pending(0) && scoreSync::pending(1), "a new tag makes every score wait again");
   simw::postAnswer = "ok\nchase 2 5 1500 BOB\nlava 1 3 300 ZED\nrecall 2 12 14 BOB\nsummit 0 20 19 KIM\nalong3 old\n";
   forgetText("Score Sync");
   check(sendNow() && simw::posts == 8, "Send Now");
   check(simw::lastSigned == "tiltrail-score-v1|ZED|" SYNC_HW "|" FW_NUMBER "|" SYNC_GEOM "|chase:1:120,lava:1:300,recall:1:11,summit:1:21,along3:1:251", "all five scores, with the new tag");
   check(drew("5 scores. LAVA: rank") && drew("1 of 3"), "the answer");
-  check(!scoresync::tagDirty && !scoresync::anyPending() && simw::nvs["sync"]["tagd"] == "0", "then nothing waits");
+  check(!scoreSync::tagDirty && !scoreSync::anyPending() && simw::nvs["sync"]["tagd"] == "0", "then nothing waits");
   check(backToList(), "back to the list");
-  run(1300); check(!strcmp(scoresync::items[1], "Tag: ZED"), "the list shows the new tag");
+  run(1300); check(!strcmp(scoreSync::items[1], "Tag: ZED"), "the list shows the new tag");
 
   // ---- restart: everything is still there, and no second key is made
-  scoresync::on = false; scoresync::tag[0] = 0; scoresync::haveKey = false; scoresync::dev[0] = 0; for (int& v : scoresync::sent) v = 0;
-  scoresync::load();
-  check(scoresync::on && !strcmp(scoresync::tag, "ZED") && scoresync::haveKey && scoresync::sent[0] == 120 && scoresync::sent[2] == 11 && !strcmp(scoresync::dev, "5150abcdef01"), "after a restart the setting, tag, key and sent scores are back");
-  check(scoresync::ensureKey() && simw::syncKeysMade == 1, "the key pair is made only once");
+  scoreSync::on = false; scoreSync::tag[0] = 0; scoreSync::haveKey = false; scoreSync::dev[0] = 0; for (int& v : scoreSync::sent) v = 0;
+  scoreSync::load();
+  check(scoreSync::on && !strcmp(scoreSync::tag, "ZED") && scoreSync::haveKey && scoreSync::sent[0] == 120 && scoreSync::sent[2] == 11 && !strcmp(scoreSync::dev, "5150abcdef01"), "after a restart the setting, tag, key and sent scores are back");
+  check(scoreSync::ensureKey() && simw::syncKeysMade == 1, "the key pair is made only once");
 
   // ---- off again
-  check(pick(0, 4, [] { return !scoresync::on; }), "Sync turns it off");
+  check(pick(0, 4, [] { return !scoreSync::on; }), "Sync turns it off");
   check(simw::nvs["sync"]["on"] == "0", "saved");
-  scorePut("recall", 12); goScreen(SCR_MENU); run(2000);
+  saveBestScore("recall", 12); goScreen(SCR_MENU); run(2000);
   check(simw::posts == 8, "off: nothing is sent");
 }
 
 static int wantGame = 0;
 static bool rollToGame(int g) {                            // roll there and let the ball settle
   wantGame = g; goTo(segCenter(g, 11));
-  bool ok = runUntil([] { return scoresync::board::game == wantGame; }, 6000);
-  run(700); return ok && scoresync::board::game == g;
+  bool ok = runUntil([] { return scoreSync::board::game == wantGame; }, 6000);
+  run(700); return ok && scoreSync::board::game == g;
 }
 static void sc_leaderboard() {
   bootCalibrated(21);
   std::string fx = SCORES_FIXTURE;
   auto swap = [&](const char* a, const char* b) { for (size_t p; (p = fx.find(a)) != std::string::npos;) fx.replace(p, strlen(a), b); };
   swap("@MINE@", SYNC_GEOM); swap("@OTHER@", !strcmp(SYNC_GEOM, "g2") ? "bench" : "g2");
-  scoresync::setTag("AJH"); scoresync::ensureKey();                         // this device is 5150abcdef01 on the boards
+  scoreSync::setTag("AJH"); scoreSync::ensureKey();                         // this device is 5150abcdef01 on the boards
 
   // the reader alone
-  check(scoresync::readBoards(String(fx.c_str())) == 3, "three boards for these rails are found (the other rails' board is left out)");
-  check(scoresync::entries[0] == 6 && scoresync::entries[2] == 2 && scoresync::entries[8] == 1 && scoresync::entries[1] == 0, "the number of entries on each board");
-  check(!strcmp(scoresync::top[0][0].tag, "BOB") && scoresync::top[0][0].score == 1840 && !strcmp(scoresync::top[0][3].tag, "MAX"), "the top rows");
-  check(scoresync::myRank[0] == 6 && scoresync::myScore[0] == 320 && scoresync::myRank[2] == 1 && scoresync::myRank[8] == 0, "this device's own ranks");
-  check(scoresync::readBoards(String("")) == 0 && scoresync::readBoards(String("{\"boards\":{\n\"chase." SYNC_GEOM "\":[\n{\"tag\":\"A\n]\n}}")) == 1 && scoresync::entries[0] == 0, "broken text does no harm");
+  check(scoreSync::readBoards(String(fx.c_str())) == 3, "three boards for these rails are found (the other rails' board is left out)");
+  check(scoreSync::entries[0] == 6 && scoreSync::entries[2] == 2 && scoreSync::entries[8] == 1 && scoreSync::entries[1] == 0, "the number of entries on each board");
+  check(!strcmp(scoreSync::top[0][0].tag, "BOB") && scoreSync::top[0][0].score == 1840 && !strcmp(scoreSync::top[0][3].tag, "MAX"), "the top rows");
+  check(scoreSync::myRank[0] == 6 && scoreSync::myScore[0] == 320 && scoreSync::myRank[2] == 1 && scoreSync::myRank[8] == 0, "this device's own ranks");
+  check(scoreSync::readBoards(String("")) == 0 && scoreSync::readBoards(String("{\"boards\":{\n\"chase." SYNC_GEOM "\":[\n{\"tag\":\"A\n]\n}}")) == 1 && scoreSync::entries[0] == 0, "broken text does no harm");
 
   // the screen: the second item of the main menu
   simw::wifiUp = false; goScreen(SCR_MENU); run(1300);
@@ -206,19 +206,19 @@ static void sc_leaderboard() {
   check(runUntil([] { return scr == SCR_MENU; }, 6000), "and goes back");
   simw::boardsText = fx; run(1300);
   check(pick(1, 4, [] { return scr == SCR_BOARD; }), "Leaderboard");
-  check(runUntil([] { return scoresync::board::loaded; }, 3000) && strstr(simw::lastUrl.c_str(), "TiltRail-scores/main/docs/scores.json"), "it reads scores.json from the scores repo");
+  check(runUntil([] { return scoreSync::board::loaded; }, 3000) && strstr(simw::lastUrl.c_str(), "TiltRail-scores/main/docs/scores.json"), "it reads scores.json from the scores repo");
   forgetText("Leaderboard"); check(rollToGame(0), "roll to game 0"); snap("leaderboard: Lumen Chase");
-  check(scoresync::board::game == 0 && drew("LUMEN CHASE") && drew(" 1 BOB") && drew("1840") && drew(" 3 ZED"), "Lumen Chase: the top rows");
+  check(scoreSync::board::game == 0 && drew("LUMEN CHASE") && drew(" 1 BOB") && drew("1840") && drew(" 3 ZED"), "Lumen Chase: the top rows");
   check(drew("> 6 AJH") && drew("320") && !drew("MAX") && !drew("XXX"), "this device is further down: it takes the last row, marked");
   check(drew("roll: games   lift: leave"), "the hint");
   forgetText("Leaderboard"); check(rollToGame(2), "roll to game 2"); snap("leaderboard: Recall");
-  check(scoresync::board::game == 2 && drew("RECALL") && drew("> 1 AJH") && drew(" 2 BOB"), "roll to Recall: this device leads");
+  check(scoreSync::board::game == 2 && drew("RECALL") && drew("> 1 AJH") && drew(" 2 BOB"), "roll to Recall: this device leads");
   forgetText("Leaderboard"); check(rollToGame(8), "roll to game 8"); snap("leaderboard: Play Along");
   check(drew("ALONG: Ode to Joy") && drew(" 1 KIM") && drew("25.1 s"), "a Play Along board shows a time");
   forgetText("Leaderboard"); check(rollToGame(1), "roll to game 1"); snap("leaderboard: empty board");
   check(drew("LAVA") && drew("no scores yet"), "an empty board");
   forgetText("Leaderboard"); check(rollToGame(10), "roll to game 10");
-  check(scoresync::board::game == 10 && drew("ALONG: Jingle Bells"), "the last game");
+  check(scoreSync::board::game == 10 && drew("ALONG: Jingle Bells"), "the last game");
   check(litPixels() >= 30, "the strips show the games as segments");
   int gets = 0; { std::string u = simw::lastUrl; simw::lastUrl = ""; run(3000); gets = simw::lastUrl.empty() ? 0 : 1; simw::lastUrl = u; }
   check(gets == 0, "the file is read once, not again and again");

@@ -5,13 +5,13 @@
 // ============================================================================
 // Join the saved network, if there is one. Connecting goes on in the background.
 void wifiTryConnect() {
-  if (!cfg.ssid[0]) return;
-  char host[sizeof cfg.name];                      // a network allows letters, digits and hyphens: "MY RAIL" joins as MY-RAIL
-  snprintf(host, sizeof host, "%s", cfg.name);
+  if (!settings.wifiName[0]) return;
+  char host[sizeof settings.name];                      // a network allows letters, digits and hyphens: "MY RAIL" joins as MY-RAIL
+  snprintf(host, sizeof host, "%s", settings.name);
   for (char* c = host; *c; c++) if (!isalnum((unsigned char)*c)) *c = '-';
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(host);
-  WiFi.begin(cfg.ssid, cfg.pass);
+  WiFi.begin(settings.wifiName, settings.wifiPassword);
 }
 // ---- v9.0.1: the WiFi Setup page, made for a phone ----
 // "viewport" tells the phone that the page is as wide as its screen. Without that line a
@@ -56,12 +56,12 @@ namespace wifiSetup {
     String name = server.arg("s"), password = server.arg("p");
     bool tooShort = password.length() > 0 && password.length() < 8;       // (an open network has no password)
     if (!name.length() || tooShort) { sendForm(); return; }               // the page refuses these too
-    snprintf(cfg.ssid, sizeof cfg.ssid, "%s", name.c_str());
-    snprintf(cfg.pass, sizeof cfg.pass, "%s", password.c_str());
-    cfgSave();
+    snprintf(settings.wifiName, sizeof settings.wifiName, "%s", name.c_str());
+    snprintf(settings.wifiPassword, sizeof settings.wifiPassword, "%s", password.c_str());
+    saveSettings();
     server.send(200, "text/html", WIFI_SAVED_PAGE);
     savedT0 = millis();
-    oledMsg2("SAVED", "restarting to join your WiFi");
+    showMessage("SAVED", "restarting to join your WiFi");
   }
   void close() {
     server.stop();
@@ -86,16 +86,16 @@ namespace wifiSetup {
     }
     if (now - openT0 >= OPEN_MS) { goScreen(SCR_ONLINE); return; }
     bool phone = WiFi.softAPgetStationNum() > 0;
-    if (phone) absentHoldUntil = now + 2000;         // somebody is typing: TiltRail can be put down without its ball
+    if (phone) ballMayBeOffUntil = now + 2000;         // somebody is typing: TiltRail can be put down without its ball
     if (lastDraw && now - lastDraw < 500) return;
     lastDraw = now;
     oled.clearBuffer();
     oled.setFont(u8g2_font_6x10_tr);
-    oCenter("WIFI SETUP", 12);
-    oCenter(phone ? "phone connected" : "join: TILTRAIL-SETUP", 30);
-    oCenter("open: 192.168.4.1", 46);
+    drawCentered("WIFI SETUP", 12);
+    drawCentered(phone ? "phone connected" : "join: TILTRAIL-SETUP", 30);
+    drawCentered("open: 192.168.4.1", 46);
     oled.setFont(u8g2_font_5x7_tr);
-    oCenter(phone ? "you can put TiltRail down" : "lift the ball to cancel", 62);
+    drawCentered(phone ? "you can put TiltRail down" : "lift the ball to cancel", 62);
     oled.sendBuffer();
     strip.show();
   }

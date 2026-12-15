@@ -10,7 +10,7 @@
 // The strips show the signal as a bar: green when the internet answers, amber when only
 // the WiFi is there, a short red bar when the device is not connected.
 // Lift the ball to leave, as on About.
-namespace netstat {
+namespace wifiStatus {
   const uint32_t NET_RECHECK_MS = 20000;
   int8_t net = -1;                    // -1 not checked yet, 0 no answer, 1 the internet answers
   bool shown = false;                 // the screen has been drawn once since it opened
@@ -24,43 +24,43 @@ namespace netstat {
     if (s == WL_CONNECT_FAILED || s == WL_CONNECTION_LOST) return "wrong password?";
     return millis() - t0 < 12000 ? "connecting..." : "not connected";
   }
-  void draw(uint32_t now) {
+  void quickDraw(uint32_t now) {
     bool up = WiFi.status() == WL_CONNECTED;
     char name[24], l2[30], l3[30], l4[30];
-    if (!cfg.ssid[0]) snprintf(name, sizeof name, "no network saved");
+    if (!settings.wifiName[0]) snprintf(name, sizeof name, "no network saved");
     else {                                           // the font holds plain ASCII only; a long name is cut
-      size_t n = strlen(cfg.ssid); if (n > 21) n = 21;
-      for (size_t i = 0; i < n; i++) { char ch = cfg.ssid[i]; name[i] = (ch >= 32 && ch < 127) ? ch : '?'; }
+      size_t n = strlen(settings.wifiName); if (n > 21) n = 21;
+      for (size_t i = 0; i < n; i++) { char ch = settings.wifiName[i]; name[i] = (ch >= 32 && ch < 127) ? ch : '?'; }
       name[n] = 0;
-      if (strlen(cfg.ssid) > 21) { name[19] = '.'; name[20] = '.'; }
+      if (strlen(settings.wifiName) > 21) { name[19] = '.'; name[20] = '.'; }
     }
     if (up) snprintf(l2, sizeof l2, "signal: %s (%d)", signalWord(WiFi.RSSI()), (int)WiFi.RSSI());
-    else    snprintf(l2, sizeof l2, "%s", cfg.ssid[0] ? problem() : "use WiFi Setup");
+    else    snprintf(l2, sizeof l2, "%s", settings.wifiName[0] ? problem() : "use WiFi Setup");
     if (!up)          snprintf(l3, sizeof l3, "internet: no");
     else if (net < 0) snprintf(l3, sizeof l3, "internet: checking");
     else              snprintf(l3, sizeof l3, "%s", net ? "internet: yes" : "internet: no");
     if (up && ((now - t0) / 3000) % 2 == 0) snprintf(l4, sizeof l4, "%s", WiFi.localIP().toString().c_str());
     else snprintf(l4, sizeof l4, "lift the ball to leave");
     oled.clearBuffer();
-    oled.setFont(u8g2_font_7x13B_tr); oCenter("WIFI STATUS", 12);
+    oled.setFont(u8g2_font_7x13B_tr); drawCentered("WIFI STATUS", 12);
     oled.setFont(u8g2_font_6x10_tr);
-    oCenter(name, 26); oCenter(l2, 38); oCenter(l3, 50);
-    oled.setFont(u8g2_font_5x7_tr); oCenter(l4, 62);
+    drawCentered(name, 26); drawCentered(l2, 38); drawCentered(l3, 50);
+    oled.setFont(u8g2_font_5x7_tr); drawCentered(l4, 62);
     oled.sendBuffer();
   }
   void enter() { net = -1; shown = false; lastDraw = lastCheck = lastFrame = 0; t0 = millis(); }
   void tick(uint32_t now) {
     bool up = WiFi.status() == WL_CONNECTED;
-    if (present) absentHoldUntil = 0;
-    if (!shown) { draw(now); shown = true; lastDraw = now; return; }      // show the screen before the first check
-    if (up && !sfx::busy() && (net < 0 || now - lastCheck >= NET_RECHECK_MS)) {
+    if (present) ballMayBeOffUntil = 0;
+    if (!shown) { quickDraw(now); shown = true; lastDraw = now; return; }      // show the screen before the first check
+    if (up && !tune::busy() && (net < 0 || now - lastCheck >= NET_RECHECK_MS)) {
       guardPause(true);
       net = fw::netReachable() ? 1 : 0;
       guardPause(false);
       now = millis(); lastCheck = now; lastDraw = 0;
     }
     if (!up) net = -1;
-    if (now - lastDraw >= 500) { lastDraw = now; draw(now); }
+    if (now - lastDraw >= 500) { lastDraw = now; quickDraw(now); }
     if (now - lastFrame >= 25) {
       lastFrame = now; strip.clear();
       if (up) {

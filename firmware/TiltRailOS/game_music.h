@@ -17,7 +17,7 @@
 // Bests are kept per song and per mode (keys "mp0".."mp5", "me..", "mr..").
 // The tunes are traditional (public domain), written as semitones above middle C and
 // lengths in eighth notes.
-#if DEVICE_G2
+#if !HAS_SPEAKER
 // LS1 is loud only near 2.73 kHz. Sound effects squeeze every pitch toward it (see SOUND),
 // which flattens a melody into one note. Music keeps true intervals instead: the song's
 // range is centered on MUSIC_CENTER_HZ, and a note further from the center gets a wider
@@ -106,7 +106,7 @@ namespace music {
   // the lane the ball is in (0.6 LED of hysteresis at a lane edge), or -1
   int laneNow() {
     if (!present) { curLane = -1; return -1; }
-    float f = (ballP + 0.5f) / laneW; int raw = (int)floorf(f);
+    float f = (ballPos + 0.5f) / laneW; int raw = (int)floorf(f);
     if (raw < 0) raw = 0;
     if (raw >= nLane) raw = nLane - 1;
     if (curLane >= 0 && abs(raw - curLane) == 1) {
@@ -117,11 +117,11 @@ namespace music {
   }
   void play(int8_t s, uint32_t ms, float gain) {
     if (ms > 60000) ms = 60000;
-#if DEVICE_G2
+#if !HAS_SPEAKER
     float off = s - (loS + hiS) / 2.0f;
-    noteHz(MUSIC_CENTER_HZ * powf(2.0f, off / 12.0f), (uint16_t)ms, gain * (1.0f + MUSIC_TRIM * fabsf(off)));
+    playNote(MUSIC_CENTER_HZ * powf(2.0f, off / 12.0f), (uint16_t)ms, gain * (1.0f + MUSIC_TRIM * fabsf(off)));
 #else
-    noteHz(261.63f * powf(2.0f, s / 12.0f), (uint16_t)ms, gain);
+    playNote(261.63f * powf(2.0f, s / 12.0f), (uint16_t)ms, gain);
 #endif
   }
   uint32_t durMs(const Nt& n, uint16_t eighth) { return (uint32_t)n.d * eighth; }
@@ -130,26 +130,26 @@ namespace music {
 
   // Draw the keyboard: every lane faint, `bright` pulsing, `medium` steady, a lane that has
   // just sounded in white. A dark LED separates neighboring lanes.
-  void drawLanes(uint32_t now, int bright, int medium, float mediumLevel) {
+  void drawLanes(uint32_t now, int brightness, int medium, float mediumLevel) {
     strip.clear();
     for (int k = 0; k < nLane; k++) {
-      int a, b; menuSegment(k, nLane, a, b);
+      int a, b; itemLeds(k, nLane, a, b);
       if (k < nLane - 1) b--;
       uint32_t c = noteColor(laneS[k]), out;
       if (k == flashLane && now < flashUntil) out = strip.gamma32(dimColor(0xFFFFFF, 0.9f));
-      else if (k == bright) out = strip.gamma32(dimColor(c, 0.60f + 0.40f * (0.5f + 0.5f * sinf(now * 0.010f))));
+      else if (k == brightness) out = strip.gamma32(dimColor(c, 0.60f + 0.40f * (0.5f + 0.5f * sinf(now * 0.010f))));
       else if (k == medium) out = strip.gamma32(dimColor(c, mediumLevel));
       else out = dimColor(strip.gamma32(c), 0.05f);
       fillLeds(a, b, out);
     }
-    if (present) glowAt(ballP, 0xFFFFFF, 1.6f);
+    if (present) glowAt(ballPos, 0xFFFFFF, 1.6f);
   }
 
   // ---- bests ----
   void bestKey(char* k, uint8_t md, int song) { snprintf(k, 8, "m%c%d", "per"[md], song); }
-  int bestGet(uint8_t md, int song) { char k[8]; bestKey(k, md, song); return scoreGet(k, 0); }
-  void bestPut(uint8_t md, int song, int v) { char k[8]; bestKey(k, md, song); scorePut(k, v); }
-  void resetBests() { char k[8]; for (uint8_t m = 0; m < 3; m++) for (int s = 0; s < NSONG; s++) { bestKey(k, m, s); scoreDel(k); } }
+  int bestGet(uint8_t md, int song) { char k[8]; bestKey(k, md, song); return bestScore(k, 0); }
+  void bestPut(uint8_t md, int song, int v) { char k[8]; bestKey(k, md, song); saveBestScore(k, v); }
+  void resetBests() { char k[8]; for (uint8_t m = 0; m < 3; m++) for (int s = 0; s < NSONG; s++) { bestKey(k, m, s); eraseBestScore(k); } }
   void fmtTime(char* b, int n, int tenths) { snprintf(b, n, "%d:%02d", tenths / 600, (tenths / 10) % 60); }
   const char* modeTop(int i) {
     static const char* const T[4] = {"the song waits", "copy it from memory", "keep up with it", ""};
@@ -198,33 +198,33 @@ namespace music {
       for (int k = 0; k < 3; k++) drawStar(40 + k * 24, 11, k < stars);
       oled.setFont(u8g2_font_6x10_tr);
       fmtTime(t1, sizeof t1, timeT); fmtTime(t2, sizeof t2, parT);
-      snprintf(b, sizeof b, "time %s  par %s", t1, t2); oCenter(b, 34);
-      if (newBest) oCenter("NEW BEST TIME!", 46);
-      else { fmtTime(t1, sizeof t1, bestOf[songI]); snprintf(b, sizeof b, "best %s", t1); oCenter(b, 46); }
+      snprintf(b, sizeof b, "time %s  par %s", t1, t2); drawCentered(b, 34);
+      if (newBest) drawCentered("NEW BEST TIME!", 46);
+      else { fmtTime(t1, sizeof t1, bestOf[songI]); snprintf(b, sizeof b, "best %s", t1); drawCentered(b, 46); }
     } else if (mode == MD_ECHO) {
-      oTitle(eDone >= eN ? "PERFECT ECHO!" : "ECHO", 14);
+      drawTitle(eDone >= eN ? "PERFECT ECHO!" : "ECHO", 14);
       oled.setFont(u8g2_font_6x10_tr);
-      snprintf(b, sizeof b, "you copied %d of %d", eDone, eN); oCenter(b, 32);
-      if (newBest) oCenter("NEW BEST!", 46);
-      else { snprintf(b, sizeof b, "best %d notes", bestOf[songI]); oCenter(b, 46); }
+      snprintf(b, sizeof b, "you copied %d of %d", eDone, eN); drawCentered(b, 32);
+      if (newBest) drawCentered("NEW BEST!", 46);
+      else { snprintf(b, sizeof b, "best %d notes", bestOf[songI]); drawCentered(b, 46); }
     } else {
       int pct = 100 * hits / SONGS[songI].len;
-      snprintf(b, sizeof b, "IN TUNE %d%%", pct); oTitle(b, 14);
+      snprintf(b, sizeof b, "IN TUNE %d%%", pct); drawTitle(b, 14);
       oled.setFont(u8g2_font_6x10_tr);
-      snprintf(b, sizeof b, "%d of %d notes", hits, SONGS[songI].len); oCenter(b, 32);
-      if (newBest) oCenter("NEW BEST!", 46);
-      else { snprintf(b, sizeof b, "best %d%%", bestOf[songI]); oCenter(b, 46); }
+      snprintf(b, sizeof b, "%d of %d notes", hits, SONGS[songI].len); drawCentered(b, 32);
+      if (newBest) drawCentered("NEW BEST!", 46);
+      else { snprintf(b, sizeof b, "best %d%%", bestOf[songI]); drawCentered(b, 46); }
     }
     oled.setFont(u8g2_font_5x7_tr);
-    oCenter(foot, 62);
+    drawCentered(foot, 62);
     oled.sendBuffer();
   }
 
   void drawStatus(const char* big, const char* small) {
     oled.clearBuffer();
-    oled.setFont(u8g2_font_6x10_tr); oCenter(SONGS[songI].name, 10);
-    oTitle(big, 34);
-    oled.setFont(u8g2_font_6x10_tr); oCenter(small, 56);
+    oled.setFont(u8g2_font_6x10_tr); drawCentered(SONGS[songI].name, 10);
+    drawTitle(big, 34);
+    oled.setFont(u8g2_font_6x10_tr); drawCentered(small, 56);
     oled.sendBuffer();
   }
 
@@ -235,7 +235,7 @@ namespace music {
 
   // ---- starting each mode ----
   void startMode(uint32_t now) {
-    curLane = lastCl = -1; flashLane = -1; lastOled = 0; vel = 0; velP = present ? ballP : 0; velT = now;
+    curLane = lastCl = -1; flashLane = -1; lastOled = 0; vel = 0; velP = present ? ballPos : 0; velT = now;
     if (mode == MD_ALONG) {
       st = M_ALONG; idx = 0; tStart = 0; repeatAt = now + 700; lastNoteAt = 0; endAt = 0; parT = parTenths();
     } else if (mode == MD_ECHO) {
@@ -254,7 +254,7 @@ namespace music {
     introCard(TITLE[mode], MODE_HOW[mode], PS_SOLO);
   }
 
-  void enter() { st = M_MODE; rLevel = 0; listReset(); }
+  void enter() { st = M_MODE; rLevel = 0; restartList(); }
 
   // ---- Echo helpers ----
   void echoAccept(uint32_t now) {
@@ -267,7 +267,7 @@ namespace music {
       if (eLen >= eN) {
         newBest = eDone > bestOf[songI];
         if (newBest) { bestOf[songI] = eDone; bestPut(MD_ECHO, songI, eDone); }
-        sfx::play(SFX_WIN, 4); toResult(now, "again: roll onto GREEN");
+        tune::play(SFX_WIN, 4); toResult(now, "again: roll onto GREEN");
         return;
       }
       eLen += (eLen < 6) ? 1 : 2;
@@ -283,7 +283,7 @@ namespace music {
   void tick(uint32_t now) {
     if (now - velT >= 40) {                               // the ball's speed, LEDs per second
       float dt = (now - velT) / 1000.0f;
-      if (present) { vel += 0.5f * ((ballP - velP) / dt - vel); velP = ballP; } else vel = 0;
+      if (present) { vel += 0.5f * ((ballPos - velP) / dt - vel); velP = ballPos; } else vel = 0;
       velT = now;
     }
     const Song& S = SONGS[songI];
@@ -294,7 +294,7 @@ namespace music {
       int pick = listMenu(now, "MUSIC", MODE_ITEMS, 4);
       if (pick == 3) { goScreen(SCR_GAMES); break; }
       if (pick >= 0) {
-        mode = (uint8_t)pick; st = M_SONG; songPage = 0; listReset();
+        mode = (uint8_t)pick; st = M_SONG; songPage = 0; restartList();
         for (int i = 0; i < NSONG; i++) bestOf[i] = bestGet(mode, i);
       }
       break; }
@@ -303,12 +303,12 @@ namespace music {
       menuTop = songTop;
       if (!songPage) {
         int pick = listMenu(now, "pick a song", SONG_ITEMS1, 6);
-        if (pick == 5) { st = M_MODE; listReset(); }
-        else if (pick == 4) { songPage = 1; listReset(); }
+        if (pick == 5) { st = M_MODE; restartList(); }
+        else if (pick == 4) { songPage = 1; restartList(); }
         else if (pick >= 0) startSong(pick, now);
       } else {
         int pick = listMenu(now, "more songs", SONG_ITEMS2, 3);
-        if (pick == 2) { songPage = 0; listReset(); }
+        if (pick == 2) { songPage = 0; restartList(); }
         else if (pick >= 0) startSong(4 + pick, now);
       }
       break; }
@@ -426,7 +426,7 @@ namespace music {
 
     case M_RHYTHM_COUNT: {                                // four clicks, then the song starts
       uint32_t beat = (uint32_t)rEighth * 2;
-      if (clicks < 4 && now - t0 >= (uint32_t)clicks * beat) { clicks++; buzz(1300, 35); lastOled = 0; }
+      if (clicks < 4 && now - t0 >= (uint32_t)clicks * beat) { clicks++; beep(1300, 35); lastOled = 0; }
       if (now - t0 >= 4 * beat) { st = M_RHYTHM; rI = -1; noteEnd = now; lastOled = 0; break; }
       if (now - lastFrame >= 16) { lastFrame = now; drawLanes(now, -1, laneOf(S.n[0].s), 0.30f); strip.show(); }
       if (now - lastOled >= 400) { lastOled = now; char sm[24]; snprintf(sm, sizeof sm, "%d ...", 5 - (clicks ? clicks : 1)); drawStatus("GET READY", sm); }
@@ -480,7 +480,7 @@ namespace music {
         if (again) { cue(CUE_STEP, 880, 80); startMode(now); break; }
       }
       if (now - t0 >= 30000) {                            // nobody came back: the song list
-        st = M_SONG; listReset();
+        st = M_SONG; restartList();
         for (int i = 0; i < NSONG; i++) bestOf[i] = bestGet(mode, i);
       }
       break;

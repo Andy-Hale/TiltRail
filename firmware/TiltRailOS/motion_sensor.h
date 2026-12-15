@@ -4,7 +4,7 @@
 // IMU + SLEEP (v7.5.0) - wake on motion
 // ============================================================================
 
-namespace imu {
+namespace motionSensor {
   uint8_t addr = 0; bool isLsm = false;
   bool wr(uint8_t reg, uint8_t val) {
     Wire.beginTransmission(addr); Wire.write(reg); Wire.write(val);
@@ -69,7 +69,7 @@ namespace imu {
     for (int k = 0; k < 4; k++) {
       delay(250);
       rd(isLsm ? 0x1B : 0x3A);          // reading the source register releases the latch
-      if (digitalRead(IMU_INT) == LOW) break;
+      if (digitalRead(PIN_MOTION) == LOW) break;
     }
   }
 

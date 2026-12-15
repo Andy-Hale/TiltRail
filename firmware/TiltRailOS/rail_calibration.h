@@ -67,7 +67,7 @@ namespace rails {
   }
   void saveSlot(int i) {
     char k[8];
-    uint8_t keep = crumb; crumb = CR_SAVE;
+    uint8_t keep = currentJob; currentJob = JOB_SAVING;
     prefs.begin("rails", false);
     key(k, "fp", i); prefs.putUShort(k, slot[i].fp);
     key(k, "a", i);  prefs.putFloat(k, slot[i].a);
@@ -78,7 +78,7 @@ namespace rails {
     key(k, "st", i); prefs.putUInt(k, slot[i].stamp);
     prefs.putChar("act", (int8_t)active);
     prefs.end();
-    crumb = keep;
+    currentJob = keep;
   }
   void saveActive() {
     if (active == lastActive) return;
@@ -116,28 +116,28 @@ namespace rails {
 
   // The presence threshold: 140 mV, lowered only for a rail whose weak end sits close to it.
   uint16_t presenceFor(uint16_t lowMv) {
-    if (!lowMv || lowMv >= 210) return PRESENT_MV;
+    if (!lowMv || lowMv >= 210) return TOUCH_MV;
     uint16_t t = (uint16_t)(lowMv * 0.67f);
     return t < 90 ? 90 : t;
   }
 
   // Hand the sense core the calibration that goes with the current state.
   void apply() {
-    if (active >= 0) { calA = slot[active].a; calB = slot[active].b; presentMv = presenceFor(slot[active].lowMv); return; }
-    estimate((topNow >= TOP_MIN_MV && topNow <= TOP_OPEN_MV) ? topNow : 2560, calA, calB);
-    presentMv = PRESENT_MV;
+    if (active >= 0) { leftEnd = slot[active].a; rightEnd = slot[active].b; touchMv = presenceFor(slot[active].lowMv); return; }
+    estimate((topNow >= RAIL_TOP_MIN_MV && topNow <= TOP_OPEN_MV) ? topNow : 2560, leftEnd, rightEnd);
+    touchMv = TOUCH_MV;
   }
 
   bool fpTrusted() {
-    if (digitalRead(PGOOD_PIN) == LOW) return true;            // on USB the 3.3 V rail is solid
-    float v = vbatPinMv / 1000.0f * cfg.vbatCal;
+    if (digitalRead(PIN_USB_POWER) == LOW) return true;            // on USB the 3.3 V rail is solid
+    float v = batteryPinMv / 1000.0f * settings.batteryDivider;
     return v < 2.5f || v >= FP_TRUST_V;                        // under 2.5 V: no cell reading at all
   }
 
   // Decide the state from a steady top reading.
   void evaluate(uint16_t top) {
     topNow = top; oddT0 = 0; firstEver = false;
-    if (top < TOP_MIN_MV)  { state = ST_SENSOR_OFF; active = -1; apply(); return; }
+    if (top < RAIL_TOP_MIN_MV)  { state = ST_SENSOR_OFF; active = -1; apply(); return; }
     if (top > TOP_OPEN_MV) { state = ST_OPEN; active = -1; apply(); return; }
     int m;
     if (fpTrusted()) m = match(top, FP_TOL_MV);
@@ -160,7 +160,7 @@ namespace rails {
   // Read the top for 0.2 s and evaluate. setup() calls this once the sampler is running.
   void bootCheck() {
     uint32_t sum = 0, n = 0, t0 = millis();
-    while (millis() - t0 < 200) { if (updateSense()) { sum += sTop; n++; } delay(2); }
+    while (millis() - t0 < 200) { if (updateBall()) { sum += railTopMv; n++; } delay(2); }
     evaluate(n ? (uint16_t)(sum / n) : 0);
   }
 
@@ -194,12 +194,12 @@ namespace rails {
     static uint32_t lastT = 0;
     if (now - lastT < 500) return;
     lastT = now;
-    topNow = sTop;
-    bool open = sTop > TOP_OPEN_MV, off = sTop < TOP_MIN_MV;
+    topNow = railTopMv;
+    bool open = railTopMv > TOP_OPEN_MV, off = railTopMv < RAIL_TOP_MIN_MV;
     bool agrees = (state == ST_OPEN) ? open : (state == ST_SENSOR_OFF) ? off : (!open && !off);
     if (agrees) { oddT0 = 0; return; }
     if (!oddT0) { oddT0 = now; return; }
-    if (now - oddT0 >= 1500) evaluate(sTop);
+    if (now - oddT0 >= 1500) evaluate(railTopMv);
   }
 
   void print() {
@@ -208,6 +208,6 @@ namespace rails {
     for (int i = 0; i < SLOTS; i++)
       if (slot[i].fp) Serial.printf("  slot %d: top %u mV  left %.0f  right %.0f  low end %u mV  (before: %.0f / %.0f)\n",
                                     i, slot[i].fp, slot[i].a, slot[i].b, slot[i].lowMv, slot[i].pa, slot[i].pb);
-    Serial.printf("  in use: left %.0f  right %.0f  presence above %u mV\n", calA, calB, presentMv);
+    Serial.printf("  in use: left %.0f  right %.0f  presence above %u mV\n", leftEnd, rightEnd, touchMv);
   }
 }

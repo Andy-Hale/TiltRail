@@ -73,10 +73,10 @@ namespace lava {
   float heat, padC, holdP; uint32_t holdT0;
   int score, embers, wave, best; bool newBest;
 
-  const SfxStep SFX_SHIFT[] = {{880, 90}, {0, 60}, {880, 90}};
-  const SfxStep SFX_WAVE[]  = {{523, 70}, {659, 70}, {784, 70}, {1046, 120}};
-  const SfxStep SFX_EMBER[] = {{1318, 45}, {1568, 70}};
-  const SfxStep SFX_BURN[]  = {{440, 120}, {330, 120}, {220, 160}, {150, 320}};
+  const TuneStep SFX_SHIFT[] = {{880, 90}, {0, 60}, {880, 90}};
+  const TuneStep SFX_WAVE[]  = {{523, 70}, {659, 70}, {784, 70}, {1046, 120}};
+  const TuneStep SFX_EMBER[] = {{1318, 45}, {1568, 70}};
+  const TuneStep SFX_BURN[]  = {{440, 120}, {330, 120}, {220, 160}, {150, 320}};
 
   // Is position p safe ground right now?
   bool safeAt(float p) {
@@ -89,7 +89,7 @@ namespace lava {
   }
   bool ballInLava() {
     if (!present) return true;          // a lifted ball heats like lava: no lifting it over a shift
-    return !(safeAt(ballP) || safeAt(ballP - EDGE_GRACE) || safeAt(ballP + EDGE_GRACE));
+    return !(safeAt(ballPos) || safeAt(ballPos - EDGE_GRACE) || safeAt(ballPos + EDGE_GRACE));
   }
   // Is LED i showing a warning (ground that is about to become lava)?
   bool warnAt(int i) {
@@ -113,7 +113,7 @@ namespace lava {
 
   void enter() {
     st = PAD; t0 = millis(); lastFrame = lastOled = lastTick = 0; holdP = -99; holdT0 = 0; padC = 21;
-    best = scoreGet("lava2", 0);
+    best = bestScore("lava2", 0);
     sh = S_IDLE; er = E_IDLE; emberOn = false; heat = 0;
     introCard("LAVA", "keep off the red! hold still to start", PS_SOLO);
   }
@@ -153,7 +153,7 @@ namespace lava {
     sameDir = (dir == lastDir) ? sameDir + 1 : 1; lastDir = dir; lastLeap = leap;
     prevC[1] = prevC[0]; prevC[0] = (nA + nB) / 2;
     sh = S_WARN; shT0 = now;
-    sfx::play(SFX_SHIFT, 3);
+    tune::play(SFX_SHIFT, 3);
   }
 
   void planEruption(uint32_t now) {
@@ -162,7 +162,7 @@ namespace lava {
     if (gw < size + MIN_SAFE + 1.0f) size = 2.0f;
     if (gw < size + MIN_SAFE + 1.0f) { nextErupt = now + 3000; return; }    // the ground is too small for one
     float lo = gA + size / 2 + 1.0f, hi = gB - size / 2 - 1.0f, c;
-    if (present && random(0, 2)) c = ballP;                                  // half the time: right under the ball
+    if (present && random(0, 2)) c = ballPos;                                  // half the time: right under the ball
     else c = lo + random(0, (int)((hi - lo) * 10.0f) + 1) / 10.0f;
     if (c < lo) c = lo;
     if (c > hi) c = hi;
@@ -177,15 +177,15 @@ namespace lava {
   void gameOver(uint32_t now) {
     score = (int)((now - playT0) / 1000) + EMBER_PTS * embers;
     newBest = score > best;
-    if (newBest) { best = score; scorePut("lava2", best); }
+    if (newBest) { best = score; saveBestScore("lava2", best); }
     st = BURN; t0 = now; buzzOff();
-    sfx::play(SFX_BURN, 4);
+    tune::play(SFX_BURN, 4);
   }
 
   void step(uint32_t now, float dt) {
     Wave w = waveSpec(wave);
     int wv = 1 + (int)((now - playT0) / WAVE_MS);
-    if (wv != wave) { wave = wv; w = waveSpec(wave); bannerUntil = now + 1300; lastOled = 0; sfx::play(SFX_WAVE, 4); }
+    if (wv != wave) { wave = wv; w = waveSpec(wave); bannerUntil = now + 1300; lastOled = 0; tune::play(SFX_WAVE, 4); }
 
     // ---- shifts ----
     if (sh == S_IDLE) {
@@ -237,7 +237,7 @@ namespace lava {
 
     // ---- embers ----
     if (emberOn) {
-      if (present && fabsf(ballP - emberP) <= 1.2f) { emberOn = false; embers++; sfx::play(SFX_EMBER, 2); nextEmber = now + random(6000, 10001); }
+      if (present && fabsf(ballPos - emberP) <= 1.2f) { emberOn = false; embers++; tune::play(SFX_EMBER, 2); nextEmber = now + random(6000, 10001); }
       else if (now - emberT0 >= EMBER_LIFE_MS) { emberOn = false; nextEmber = now + random(6000, 10001); }
     } else if (sh == S_IDLE && now >= nextEmber && gB - gA >= 5.0f) {
       float p = -1;
@@ -250,7 +250,7 @@ namespace lava {
       if (p < 0) {
         for (int t = 0; t < 12 && p < 0; t++) {
           float c = gA + 1.5f + random(0, (int)((gB - gA - 3.0f) * 10.0f) + 1) / 10.0f;
-          if (present && fabsf(c - ballP) < 4.0f) continue;
+          if (present && fabsf(c - ballPos) < 4.0f) continue;
           if (er != E_IDLE && c >= eA - 1 && c <= eB + 1) continue;
           p = c;
         }
@@ -264,11 +264,11 @@ namespace lava {
     if (hot) heat += heatRate(wave) * dt;
     else     heat -= coolRate(wave) * dt;
     if (heat < 0) heat = 0;
-    if (hot && present && !sfx::busy() && now - lastSizzle >= 45) { lastSizzle = now; sizzle(); }
-    if (er == E_WARN && !hot && !sfx::busy() && now - lastSizzle >= 120) {
+    if (hot && present && !tune::busy() && now - lastSizzle >= 45) { lastSizzle = now; sizzle(); }
+    if (er == E_WARN && !hot && !tune::busy() && now - lastSizzle >= 120) {
       lastSizzle = now;
       float k = (now - erT0) / (w.warnS * 1000.0f);
-      buzz((uint16_t)(300 + 900 * k), 40);
+      beep((uint16_t)(300 + 900 * k), 40);
     }
     if (heat >= 100.0f) { heat = 100.0f; gameOver(now); }
   }
@@ -287,8 +287,8 @@ namespace lava {
       float p = (float)i;
       uint32_t c = 0;
       if (!safeAt(p)) {                                   // lava: each pixel boils on its own
-        float f = 0.50f + 0.50f * hashNoise(i, tick90);
-        float o = hashNoise(i + 77, now / 140);
+        float f = 0.50f + 0.50f * flicker(i, tick90);
+        float o = flicker(i + 77, now / 140);
         bool edge = safeAt(p - 1.0f) || safeAt(p + 1.0f);
         if (er == E_HOT && p >= eA && p <= eB) c = strip.Color(255, (uint8_t)(150 + 90 * f), (uint8_t)(40 * f));
         else if (edge) c = strip.Color(255, (uint8_t)(120 + 60 * f), 0);
@@ -297,10 +297,10 @@ namespace lava {
       } else if (warnAt(i)) {
         if (er == E_WARN && p >= eA && p <= eB) {         // bubbling: faster and brighter as it nears
           float k = (now - erT0) / (w.warnS * 1000.0f);
-          float f = hashNoise(i, now / (uint32_t)(70 - 40 * (k > 1 ? 1 : k)));
+          float f = flicker(i, now / (uint32_t)(70 - 40 * (k > 1 ? 1 : k)));
           c = strip.Color((uint8_t)(110 + 145 * k * f), (uint8_t)((50 + 80 * k) * f), 0);
         } else {                                          // ground that is about to be lost
-          float f = 0.5f + 0.5f * hashNoise(i, now / 110);
+          float f = 0.5f + 0.5f * flicker(i, now / 110);
           c = strip.Color((uint8_t)(110 * f), (uint8_t)(38 * f), 0);
         }
       }
@@ -312,7 +312,7 @@ namespace lava {
       fillLeds((int)floorf(nB) - 1, (int)floorf(nB), g);
     }
     if (emberOn) {
-      float tw = 0.45f + 0.55f * hashNoise(3, now / 60);
+      float tw = 0.45f + 0.55f * flicker(3, now / 60);
       strip.setPixelColor((int)lroundf(emberP), strip.gamma32(strip.Color((uint8_t)(255 * tw), (uint8_t)(175 * tw), (uint8_t)(20 * tw))));
     }
     ballGlow(heatColor(), 2.0f);
@@ -326,8 +326,8 @@ namespace lava {
     snprintf(b, sizeof b, "wave %d", wave); oled.drawStr(0, 9, b);
     snprintf(b, sizeof b, "best %d", best); oled.drawStr(128 - oled.getStrWidth(b), 9, b);
     int live = (int)((now - playT0) / 1000) + EMBER_PTS * embers;
-    if (now < bannerUntil) { oled.setFont(u8g2_font_ncenB14_tr); snprintf(b, sizeof b, "WAVE %d", wave); oCenter(b, 40); }
-    else { oled.setFont(u8g2_font_logisoso24_tn); snprintf(b, sizeof b, "%d", live); oCenter(b, 42); }
+    if (now < bannerUntil) { oled.setFont(u8g2_font_ncenB14_tr); snprintf(b, sizeof b, "WAVE %d", wave); drawCentered(b, 40); }
+    else { oled.setFont(u8g2_font_logisoso24_tn); snprintf(b, sizeof b, "%d", live); drawCentered(b, 42); }
     oled.setFont(u8g2_font_5x7_tr);
     oled.drawStr(0, 62, "HEAT");
     oled.drawFrame(24, 54, 104, 9);
@@ -346,8 +346,8 @@ namespace lava {
     case PAD: {
       // the ground will be built round the ball: hold still for a second to begin
       if (present) {
-        padC = fminf(fmaxf(ballP, 3.0f), (float)NUM_LEDS - 4.0f);
-        if (holdP < -50 || fabsf(ballP - holdP) > 1.5f || now - t0 < INTRO_MS) { holdP = ballP; holdT0 = now; }
+        padC = fminf(fmaxf(ballPos, 3.0f), (float)NUM_LEDS - 4.0f);
+        if (holdP < -50 || fabsf(ballPos - holdP) > 1.5f || now - t0 < INTRO_MS) { holdP = ballPos; holdT0 = now; }
         else if (now - holdT0 >= 1000) { startRound(padC); break; }
       } else holdP = -99;
       if (now - lastFrame >= 25) {
@@ -366,8 +366,8 @@ namespace lava {
       if (now - lastOled >= 800 || !lastOled) {
         lastOled = now;
         oled.clearBuffer();
-        if (k > 0) { char s[12]; snprintf(s, sizeof s, "%d", k); oled.setFont(u8g2_font_logisoso24_tn); oCenter(s, 44); }
-        else { oled.setFont(u8g2_font_ncenB14_tr); oCenter("GO!", 40); }
+        if (k > 0) { char s[12]; snprintf(s, sizeof s, "%d", k); oled.setFont(u8g2_font_logisoso24_tn); drawCentered(s, 44); }
+        else { oled.setFont(u8g2_font_ncenB14_tr); drawCentered("GO!", 40); }
         oled.sendBuffer();
         if (k <= 0) cue(CUE_GO, 1046, 300); else cue(CUE_TICK, 523, 120);
       }
@@ -394,7 +394,7 @@ namespace lava {
         float k = el < 700 ? 1.0f : fmaxf(0.0f, 1.0f - (el - 700) / 600.0f);
         strip.clear();
         for (int i = 0; i < NUM_LEDS; i++) {
-          float f = 0.5f + 0.5f * hashNoise(i, now / 70);
+          float f = 0.5f + 0.5f * flicker(i, now / 70);
           strip.setPixelColor(i, strip.gamma32(strip.Color((uint8_t)(255 * f * k), (uint8_t)(70 * f * k), 0)));
         }
         strip.show();
@@ -404,13 +404,13 @@ namespace lava {
         char b[26];
         oled.clearBuffer();
         oled.setFont(u8g2_font_6x10_tr);
-        oCenter(newBest ? "NEW BEST!" : "BURNED UP", 9);
+        drawCentered(newBest ? "NEW BEST!" : "BURNED UP", 9);
         oled.setFont(u8g2_font_logisoso24_tn);
-        snprintf(b, sizeof b, "%d", score); oCenter(b, 38);
+        snprintf(b, sizeof b, "%d", score); drawCentered(b, 38);
         oled.setFont(u8g2_font_6x10_tr);
-        snprintf(b, sizeof b, "wave %d   best %d", wave, best); oCenter(b, 51);
+        snprintf(b, sizeof b, "wave %d   best %d", wave, best); drawCentered(b, 51);
         oled.setFont(u8g2_font_5x7_tr);
-        oCenter("again: roll onto GREEN", 62);
+        drawCentered("again: roll onto GREEN", 62);
         oled.sendBuffer();
       }
       break; }

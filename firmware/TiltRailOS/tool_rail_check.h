@@ -12,7 +12,7 @@ const float CONTACT_FAIR = 90.0f;      // below: wipe the rails and ball now
 // position glitches per LED bin, then paints a defect map on the strip.
 // (The FDC concept as a user routine: the track inspects itself.)
 // ============================================================================
-namespace railcheck {
+namespace railCheck {
   enum RS { INTRO, ALIGN, COUNT, PASS, RESULT };
   RS st; int passN; bool fwd;
   float pacer, lastP;
@@ -33,7 +33,7 @@ namespace railcheck {
     st = INTRO; t0 = millis(); holdT0v = 0; passN = 0; fwd = true;
     rs0 = rollSamples; rb0 = rollBad; score = 100.0f;
     memset(visits, 0, sizeof visits); memset(drops, 0, sizeof drops); memset(stut, 0, sizeof stut);
-    oledMsg2("RAIL CHECK", "follow the green pacer");
+    showMessage("RAIL CHECK", "follow the green pacer");
   }
 
   void tick(uint32_t now) {
@@ -42,7 +42,7 @@ namespace railcheck {
     case INTRO:
       if (now - t0 >= 2600) {
         st = ALIGN; holdT0v = 0;
-        oledMsg2("ALIGN", fwd ? "ball to the LEFT end" : "ball to the RIGHT end");
+        showMessage("ALIGN", fwd ? "ball to the LEFT end" : "ball to the RIGHT end");
       }
       break;
 
@@ -61,14 +61,14 @@ namespace railcheck {
     case COUNT:
       if (now - t0 >= 1200) {
         st = PASS; pacer = startP(); t0 = now; lastSamp = lastMove = now;
-        lastP = present ? rawP : pacer; wasPresent = present; lastGaps = gapEvents;
+        lastP = present ? rawPos : pacer; wasPresent = present; lastGaps = gapEvents;
         cue(CUE_GO, 1046, 150);
       }
       break;
 
     case PASS: {
       // pacer advances only while the user keeps up (pace guidance, not a test of speed)
-      float lag = present ? (fwd ? pacer - ballP : ballP - pacer) : 99.0f;
+      float lag = present ? (fwd ? pacer - ballPos : ballPos - pacer) : 99.0f;
       if (lag < 5.0f) pacer += (fwd ? 1.0f : -1.0f) * SPEED * (now - lastMove) / 1000.0f;
       lastMove = now;
       bool done = fwd ? (pacer >= endP()) : (pacer <= endP());
@@ -76,13 +76,13 @@ namespace railcheck {
       if (now - lastSamp >= 50) {                        // data collection @ 20Hz
         lastSamp = now;
         if (present) {
-          int b = binOf(rawP);
+          int b = binOf(rawPos);
           if (visits[b] < 60000) visits[b]++;
           // v7.5.1: presence now rides through short gaps, so count the gaps themselves -
           // 6 ms or longer, the size the August tests tied to track defects
           if (gapEvents != lastGaps && drops[b] < 250) drops[b]++;
-          if (fabsf(rawP - lastP) > 2.0f && stut[b] < 250) stut[b]++;           // position jump glitch
-          lastP = rawP;
+          if (fabsf(rawPos - lastP) > 2.0f && stut[b] < 250) stut[b]++;           // position jump glitch
+          lastP = rawPos;
         }
         lastGaps = gapEvents;
         wasPresent = present;
@@ -98,7 +98,7 @@ namespace railcheck {
       if (now - lastOled >= 600) {
         lastOled = now;
         char b[40]; snprintf(b, sizeof b, "pass %d of %d: nice and steady", passN + 1, PASSES);
-        oledMsg2("FOLLOW THE PACER", b);
+        showMessage("FOLLOW THE PACER", b);
       }
 
       if (done) {
@@ -120,14 +120,14 @@ namespace railcheck {
           else if (!good)            snprintf(b, sizeof b, "fair: wipe the rails and ball soon");
           else if (worstScore == 0)  snprintf(b, sizeof b, "rails clean, no bad spots");
           else                       snprintf(b, sizeof b, "rails clean. look near LED %d", worstBin);
-          oledMsg2(ttl, b);
+          showMessage(ttl, b);
           Serial.printf("\n>> Rail Check: contact score %.1f %%, worst spot %s%d, %d LEDs flagged\n",
                         score, worstScore ? "near LED " : "none ", worstScore ? worstBin : 0, binsBad);
           if (good && worstScore == 0) jingleUp(); else jingleDown();
           st = RESULT; t0 = now;
         } else {
           st = ALIGN; holdT0v = 0; cue(CUE_STEP, 880, 100);
-          oledMsg2("GOOD PASS", fwd ? "now: ball to LEFT end" : "now: ball to RIGHT end");
+          showMessage("GOOD PASS", fwd ? "now: ball to LEFT end" : "now: ball to RIGHT end");
         }
       }
       break; }

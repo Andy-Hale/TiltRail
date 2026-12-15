@@ -59,12 +59,12 @@ namespace recall {
   uint32_t showMs() { int v = (int)SHOW_MS_START - (int)SHOW_MS_STEP * (len - 1); return (uint32_t)(v < (int)SHOW_MS_MIN ? (int)SHOW_MS_MIN : v); }
 
   void padNote(int k, uint16_t ms) {
-#if DEVICE_G2
+#if !HAS_SPEAKER
     static const float OFF[NPAD] = {-4.0f, -1.0f, 2.0f, 5.0f};       // semitones round the buzzer's loud spot
-    noteHz(MUSIC_CENTER_HZ * powf(2.0f, OFF[k] / 12.0f), ms, 1.0f + MUSIC_TRIM * fabsf(OFF[k]));
+    playNote(MUSIC_CENTER_HZ * powf(2.0f, OFF[k] / 12.0f), ms, 1.0f + MUSIC_TRIM * fabsf(OFF[k]));
 #else
     static const float HZ[NPAD] = {261.63f, 329.63f, 392.00f, 523.25f};   // C4 E4 G4 C5: low, warm notes for the speaker
-    noteHz(HZ[k], ms, 1.0f);
+    playNote(HZ[k], ms, 1.0f);
 #endif
   }
 
@@ -77,18 +77,18 @@ namespace recall {
       else c = strip.gamma32(dimColor(PAD_RGB[k], base));
       fillLeds(padLo(k), padHi(k), c);
     }
-    if (ballToo && present) glowAt(ballP, 0xFFFFFF, 1.6f);
+    if (ballToo && present) glowAt(ballPos, 0xFFFFFF, 1.6f);
   }
   void drawStatus(const char* head, const char* line, int dots, int filled) {
     oled.clearBuffer();
     oled.setFont(u8g2_font_5x7_tr);
-    char b[26]; snprintf(b, sizeof b, "RECALL   best %d", best); oCenter(b, 8);
-    oTitle(head, 30);
-    oled.setFont(u8g2_font_6x10_tr); oCenter(line, 44);
+    char b[26]; snprintf(b, sizeof b, "RECALL   best %d", best); drawCentered(b, 8);
+    drawTitle(head, 30);
+    oled.setFont(u8g2_font_6x10_tr); drawCentered(line, 44);
     if (dots > 0 && dots <= 20) {                          // one dot per step; done ones are filled
       int x0 = (128 - (dots * 6 - 2)) / 2;
       for (int i = 0; i < dots; i++) { if (i < filled) oled.drawBox(x0 + i * 6, 54, 4, 4); else oled.drawFrame(x0 + i * 6, 54, 4, 4); }
-    } else if (dots > 20) { snprintf(b, sizeof b, "%d of %d", filled, dots); oCenter(b, 60); }
+    } else if (dots > 20) { snprintf(b, sizeof b, "%d of %d", filled, dots); drawCentered(b, 60); }
     oled.sendBuffer();
   }
 
@@ -99,7 +99,7 @@ namespace recall {
     startWatch(now);
   }
   void enter() {
-    best = scoreGet("recall", 0);
+    best = bestScore("recall", 0);
     introCard("RECALL", "watch, then roll into each color in order", PS_SOLO);
     st = R_INTRO; t0 = millis(); lastFrame = lastOled = 0; flashPad = -1; flashUntil = 0; showPad = -1;
   }
@@ -116,7 +116,7 @@ namespace recall {
         // v8.1.0's contact score, since power-up: poor contact makes the reading wander
         if (rollSamples >= 5000 && contactScore(rollSamples, rollBad) < CONTACT_FAIR) {
           char b[64]; snprintf(b, sizeof b, "rail contact %d%%. wipe the rails for a fair game", (int)(contactScore(rollSamples, rollBad) + 0.5f));
-          oledMsg2("WIPE THE RAILS?", b); cue(CUE_WARN, 300, 150);
+          showMessage("WIPE THE RAILS?", b); cue(CUE_WARN, 300, 150);
           st = R_WIPE; t0 = now;
         } else newGame(now);
       }
@@ -135,7 +135,7 @@ namespace recall {
           padNote(showPad, (uint16_t)d); nextAt = now + d;
         } else {                                                                    // your turn
           st = R_INPUT; pos = 0; stepT0 = now; lastOled = 0;
-          zone = present ? zoneOf(ballP) : -1; zoneT0 = now; stillT0 = now;
+          zone = present ? zoneOf(ballPos) : -1; zoneT0 = now; stillT0 = now;
           outOf = -1; armed = true;
           if (zone >= 0) { outOf = zone; armed = false; }  // a ball resting well inside a pad has to roll out first
           cue(CUE_READY, 1200, 40);
@@ -150,10 +150,10 @@ namespace recall {
       break; }
 
     case R_INPUT: {
-      int z = present ? zoneOf(ballP) : -1;
+      int z = present ? zoneOf(ballPos) : -1;
       if (z != zone) { zone = z; zoneT0 = now; }
-      if (!present || fabsf(ballV) >= STILL_LPS) stillT0 = now;
-      if (!armed && (!present || outOf < 0 || outside(outOf, ballP))) { armed = true; outOf = -1; }
+      if (!present || fabsf(ballSpeed) >= STILL_LPS) stillT0 = now;
+      if (!armed && (!present || outOf < 0 || outside(outOf, ballPos))) { armed = true; outOf = -1; }
       bool settled = armed && z >= 0 && now - zoneT0 >= SETTLE_MS && now - stillT0 >= STILL_MS;
       if (settled) {
         if (z != seq[pos]) { fail(now, false); break; }
@@ -162,7 +162,7 @@ namespace recall {
         pos++; stepT0 = now; lastOled = 0;
         if (pos >= len) {                                  // the whole sequence copied
           score = len;
-          if (score > best) { best = score; newBest = true; scorePut("recall", best); }
+          if (score > best) { best = score; newBest = true; saveBestScore("recall", best); }
           st = R_ROUND; t0 = now;
           break;
         }
@@ -179,7 +179,7 @@ namespace recall {
       uint32_t el = now - t0;
       if (now - lastFrame >= 16) { lastFrame = now; drawPads(now, 0.22f, -1, true); strip.show(); }
       if (now - lastOled >= 400) { lastOled = now; char b[26]; snprintf(b, sizeof b, "%d in a row", score); drawStatus("GOOD!", b, len, len); }
-      if (el >= 350 && el < 380 && !sfx::busy()) sfx::play(SFX_WIN, 2);
+      if (el >= 350 && el < 380 && !tune::busy()) tune::play(SFX_WIN, 2);
       if (el >= 1100) {
         if (len >= MAXLEN) { st = R_RESULT; t0 = now; againPlace(); lastOled = 0; jingleHigh(); break; }
         seq[len++] = (uint8_t)random(0, NPAD);
@@ -212,12 +212,12 @@ namespace recall {
         lastOled = now;
         oled.clearBuffer();
         oled.setFont(u8g2_font_6x10_tr);
-        oCenter(newBest ? "NEW BEST!" : "RECALL", 10);
+        drawCentered(newBest ? "NEW BEST!" : "RECALL", 10);
         char b[30]; snprintf(b, sizeof b, "%d", score);
-        oled.setFont(u8g2_font_logisoso24_tn); oCenter(b, 40);
+        oled.setFont(u8g2_font_logisoso24_tn); drawCentered(b, 40);
         oled.setFont(u8g2_font_5x7_tr);
-        snprintf(b, sizeof b, "steps in a row   best %d", best); oCenter(b, 52);
-        oCenter("again: roll onto GREEN", 62);
+        snprintf(b, sizeof b, "steps in a row   best %d", best); drawCentered(b, 52);
+        drawCentered("again: roll onto GREEN", 62);
         oled.sendBuffer();
       }
       if (now - t0 >= 60000) goScreen(SCR_GAMES);

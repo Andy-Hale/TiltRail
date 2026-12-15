@@ -10,23 +10,23 @@ static std::string nvsPath(const char* n) { return outDir + "/" + n; }
 // Go through Calibrate the way a person would. Returns true if it ended saved.
 static bool doCalibration(bool expectForced) {
   check(scr == SCR_CAL, "Calibrate is on screen");
-  check(calib::forced == expectForced, expectForced ? "Calibrate is the required kind" : "Calibrate is the optional kind");
+  check(calibrate::forced == expectForced, expectForced ? "Calibrate is the required kind" : "Calibrate is the optional kind");
   run(700); snap("calibrate: why");
-  check(runUntil([] { return calib::st == calib::END_A; }, 4000), "reaches step 1");
+  check(runUntil([] { return calibrate::st == calibrate::END_A; }, 4000), "reaches step 1");
   run(400); snap("calibrate step 1 (ball mid-rail)");
   tilt(-70);
-  check(runUntil([] { return calib::st == calib::END_B; }, 9000), "left end accepted");
+  check(runUntil([] { return calibrate::st == calibrate::END_B; }, 9000), "left end accepted");
   snap("calibrate step 2");
   tilt(70);
-  check(runUntil([] { return calib::st == calib::TRY || calib::st == calib::WARN; }, 9000), "right end accepted");
-  if (calib::st == calib::WARN) { snap("calibrate: jumper warning"); runUntil([] { return calib::st == calib::TRY; }, 6000); }
+  check(runUntil([] { return calibrate::st == calibrate::TRY || calibrate::st == calibrate::WARN; }, 9000), "right end accepted");
+  if (calibrate::st == calibrate::WARN) { snap("calibrate: jumper warning"); runUntil([] { return calibrate::st == calibrate::TRY; }, 6000); }
   snap("calibrate: try it");
   goTo(30); run(1500); goTo(12); run(1500);
   snap("calibrate: trying");
-  check(runUntil([] { return calib::st == calib::PICK; }, 5000), "reaches save / redo");
+  check(runUntil([] { return calibrate::st == calibrate::PICK; }, 5000), "reaches save / redo");
   goTo(21);
   run(600); snap("calibrate: save?");
-  bool saved = runUntil([] { return calib::st == calib::DONE; }, 8000) && calib::saved;
+  bool saved = runUntil([] { return calibrate::st == calibrate::DONE; }, 8000) && calibrate::saved;
   snap("calibrate: done");
   runUntil([] { return scr != SCR_CAL; }, 4000);
   return saved;
@@ -37,14 +37,14 @@ static double positionError() {
   double worst = 0;
   for (double x : {0.0, 3.0, 10.5, 21.0, 30.0, 39.0, 42.0}) {
     goTo(x); run(2600);
-    double e = std::fabs(ballP - ball.x); if (e > worst) worst = e;
+    double e = std::fabs(ballPos - ball.x); if (e > worst) worst = e;
   }
   return worst;
 }
 
 static void toMenuWithBall(double x) {
   place(x); level();
-  check(runUntil([] { return scr == SCR_MENU && present && !attract::on; }, 5000), "the menu is up with the ball on");
+  check(runUntil([] { return scr == SCR_MENU && present && !idleScenes::on; }, 5000), "the menu is up with the ball on");
 }
 
 // ---------------------------------------------------------------- scenarios
@@ -56,7 +56,7 @@ static void sc_first_boot() {
   check(doCalibration(true), "the calibration was saved");
   check(scr == SCR_MENU, "back at the main menu");
   check(rails::state == rails::ST_OK && rails::active == 0, "slot 0 is in use");
-  printf("    cal left %.0f right %.0f (model: 3983 / 515), presence above %u mV, top %u mV\n", calA, calB, presentMv, rails::slot[0].fp);
+  printf("    cal left %.0f right %.0f (model: 3983 / 515), presence above %u mV, top %u mV\n", leftEnd, rightEnd, touchMv, rails::slot[0].fp);
   double e = positionError();
   printf("    worst position error %.2f LED\n", e);
   check(e < 0.35, "position is within 0.35 LED everywhere");
@@ -74,18 +74,18 @@ static void sc_known_rails() {
   boot();
   check(rails::state == rails::ST_OK && scr == SCR_MENU, "known rails: no calibration asked for");
   // no ball: the attract scenes
-  check(runUntil([] { return attract::on; }, 4000), "attract mode starts with no ball");
+  check(runUntil([] { return idleScenes::on; }, 4000), "attract mode starts with no ball");
   int seen = 0; bool got[5] = {false, false, false, false, false};
   for (int k = 0; k < 400 && seen < 5; k++) {
     run(250);
-    int s = attract::scene; float t = (millis() - attract::sceneT0) / 1000.0f;
+    int s = idleScenes::scene; float t = (millis() - idleScenes::sceneT0) / 1000.0f;
     if (s >= 0 && !got[s] && t > 3.0f && t < 3.6f) { got[s] = true; seen++; char b[40]; snprintf(b, sizeof b, "attract scene %d at %.1f s", s, t); snap(b); }
   }
   check(seen == 5, "all five attract scenes played");
   check(simw::toneChanges == 0 || simw::buzzer.duty == 0, "attract mode is silent");
   printf("    attract: peak LED current %.3f A\n", maxAmps);
   place(21);
-  check(runUntil([] { return !attract::on && present; }, 1000), "the ball ends attract mode at once");
+  check(runUntil([] { return !idleScenes::on && present; }, 1000), "the ball ends attract mode at once");
   run(300); snap("main menu: Settings hovered");
   // walk the menus
   for (int i = 0; i < 4; i++) { goTo(segCenter(i, 4)); run(1300); char b[40]; snprintf(b, sizeof b, "main menu item %d", i); snap(b); goTo(segCenter(i, 4) + 1.2); run(250); }
@@ -109,7 +109,7 @@ static void sc_new_rails() {
   simw::rail.Rr = 6600;                                   // a different rail module
   place(15);
   boot();
-  check(scr == SCR_CAL && calib::forced && !rails::firstEver, "different rails: calibration is required, as 'new rails'");
+  check(scr == SCR_CAL && calibrate::forced && !rails::firstEver, "different rails: calibration is required, as 'new rails'");
   check(doCalibration(true), "saved");
   check(rails::active == 1 && rails::used() == 2, "the new module got its own slot");
   double e = positionError(); printf("    worst position error on the new rails %.2f LED\n", e);
@@ -156,7 +156,7 @@ static void sc_no_rails() {
   simw::rail.fitted = false;
   boot();
   check(rails::state == rails::ST_OPEN && scr == SCR_MENU, "no rail module: no calibration demanded");
-  check(runUntil([] { return attract::on; }, 4000), "attract runs");
+  check(runUntil([] { return idleScenes::on; }, 4000), "attract runs");
   run(1500); snap("no rails fitted");
   simw::rail.fitted = true; place(21); lift();
   check(runUntil([] { return rails::state == rails::ST_OK; }, 5000), "plugging the module back in is noticed");
@@ -167,14 +167,14 @@ static void sc_calibration_refused() {
   place(20); boot();
   check(scr == SCR_CAL, "required calibration");
   level(); run(9000);
-  check(calib::st == calib::END_A, "a ball resting mid-rail is not accepted as an end");
+  check(calibrate::st == calibrate::END_A, "a ball resting mid-rail is not accepted as an end");
   snap("calibrate: mid-rail hint");
   // three failed tries -> the estimate, so the device is never locked
   for (int k = 0; k < 3; k++) {
-    tilt(-70); runUntil([] { return calib::st == calib::END_B; }, 9000);
-    tilt(70);  runUntil([] { return calib::st == calib::PICK; }, 20000);
+    tilt(-70); runUntil([] { return calibrate::st == calibrate::END_B; }, 9000);
+    tilt(70);  runUntil([] { return calibrate::st == calibrate::PICK; }, 20000);
     tilt(70);  // ...and never go to the save zone
-    runUntil([k] { return calib::fails > k; }, 40000);
+    runUntil([k] { return calibrate::fails > k; }, 40000);
   }
   check(runUntil([] { return scr == SCR_MENU; }, 6000), "after 3 failed tries the menu opens anyway");
   check(rails::state == rails::ST_ESTIMATE, "on the estimate");
@@ -199,16 +199,16 @@ static void sc_calibrate_from_tools() {
   place(21); boot();
   // tap rescue: 5 taps
   for (int k = 0; k < 5; k++) { lift(); run(500); place(21); run(500); }
-  check(scr == SCR_CAL && !calib::forced, "5 taps of the ball start Calibrate");
+  check(scr == SCR_CAL && !calibrate::forced, "5 taps of the ball start Calibrate");
   lift();
   check(runUntil([] { return scr == SCR_MENU; }, 6000), "lifting the ball leaves it");
-  check(std::fabs(calA - rails::slot[0].a) < 1 && rails::state == rails::ST_OK, "and the old calibration stays");
+  check(std::fabs(leftEnd - rails::slot[0].a) < 1 && rails::state == rails::ST_OK, "and the old calibration stays");
   // through the menus, then redo once, then save
   toMenuWithBall(30);
   check(pick(2, 4, [] { return scr == SCR_SETTINGS; }), "Settings");
   check(pick(SET_TOOLS, SET_N, [] { return scr == SCR_TOOLS; }), "Tools");
   check(pick(0, 6, [] { return scr == SCR_CAL; }), "Calibrate");
-  check(!calib::forced, "optional kind");
+  check(!calibrate::forced, "optional kind");
   float before = rails::slot[0].a;
   check(doCalibration(false), "saved from Tools");
   check(scr == SCR_TOOLS, "returns to Tools");

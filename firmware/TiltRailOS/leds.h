@@ -4,10 +4,10 @@ const int NUM_LEDS = 43;    // per strip
 // v8.0.0: PIXEL_OFFSET (-1 LED) is gone. It lined up the August rig, which had no calibration;
 // with a calibration it pushed every reading one LED toward the head end (tally #4).
 // Where the ball's center rests at an end stop, in LEDs beyond the end LED:
-#if RAILS_G2_GEOM
-const float END_REST_OVER = 0.10f;       // G2 CAD (lib.py): center at +-146.5 mm, end LEDs at +-145.8 mm (E2: same wings and module)
+#if HANDHELD
+const float END_STOP_LEDS = 0.10f;       // G2 CAD (lib.py): center at +-146.5 mm, end LEDs at +-145.8 mm (E2: same wings and module)
 #else
-const float END_REST_OVER = 0.0f;        // the bench rig: the ball's travel is mapped onto the whole strip
+const float END_STOP_LEDS = 0.0f;        // the bench rig: the ball's travel is mapped onto the whole strip
 #endif
 
 // LED current ceiling. The boost delivers 3 A on the 5 V bus; 2.7 A of it goes to the
@@ -17,17 +17,17 @@ const float END_REST_OVER = 0.0f;        // the bench rig: the ball's travel is 
 const uint8_t NUM_STRIPS = 2;            // front + rear, showing the same picture
 const uint32_t RAIL_BUDGET_MA = 2700;
 const uint32_t _bmax = 255UL * RAIL_BUDGET_MA / ((uint32_t)NUM_LEDS * NUM_STRIPS * 60UL);
-const uint8_t BRIGHT_MAX = _bmax > 255 ? 255 : (uint8_t)_bmax;
+const uint8_t MAX_BRIGHTNESS = _bmax > 255 ? 255 : (uint8_t)_bmax;
 const uint8_t BRIGHT_LOWBATT = 100;      // below 3.30 V: about 2 A at full white
-bool lowBatt = false;                    // set by batt::tick()
-bool busOn = false;                      // the 5 V bus (boost) is on
+bool batteryLow = false;                    // set by batt::tick()
+bool bus5V = false;                      // the 5 V bus (boost) is on
 volatile bool sleepRequest = false;      // console 'S'
 volatile bool calRequest = false, eraseRequest = false;   // v8.0.0: console 'C' and 'X'
 volatile bool keyTestRequest = false;                     // v9.0.0: console 'U'
 volatile bool syncTestRequest = false;                    // v9.1.0: console 'K'
-volatile uint16_t vbatPinMv = 0;         // v7.5.1: IO4 in mV, read by the rail sampler task
-uint8_t clampBright(uint8_t b) {
-  uint8_t cap = (lowBatt && BRIGHT_LOWBATT < BRIGHT_MAX) ? BRIGHT_LOWBATT : BRIGHT_MAX;
+volatile uint16_t batteryPinMv = 0;         // v7.5.1: IO4 in mV, read by the rail sampler task
+uint8_t allowedBrightness(uint8_t b) {
+  uint8_t cap = (batteryLow && BRIGHT_LOWBATT < MAX_BRIGHTNESS) ? BRIGHT_LOWBATT : MAX_BRIGHTNESS;
   return b > cap ? cap : b;
 }
 
@@ -42,19 +42,19 @@ uint8_t clampBright(uint8_t b) {
 // v7.5.2: the channels are driven through the ESP-IDF RMT driver, not the Arduino
 // rmtWrite() layer. A "bytes encoder" turns each pixel byte into WS2812B bit timings as
 // the hardware needs them, and every wait has a time limit, so show() always returns.
-class DualStrip {
+class LedStrips {
 public:
   bool begin() {
     for (int i = 0; i < 256; i++) gammaTab[i] = (uint8_t)(powf(i / 255.0f, 2.6f) * 255.0f + 0.5f);
-    ok = makeChannel(0, LED_PIN) && makeChannel(1, LED_PIN2);
+    ok = makeChannel(0, PIN_FRONT_STRIP) && makeChannel(1, PIN_REAR_STRIP);
     clear();
     return ok;
   }
   bool isOk() const { return ok; }
   uint16_t bufSymbols(int k) const { return memSyms[k]; }
   uint32_t stalls = 0;       // frames that didn't finish in time (each one recovered)
-  void setBrightness(uint8_t b) { bright = b; }
-  uint8_t getBrightness() const { return bright; }
+  void setBrightness(uint8_t b) { brightness = b; }
+  uint8_t getBrightness() const { return brightness; }
   void clear() { memset(px, 0, sizeof px); if (rear == REAR_OWN) memset(px2, 0, sizeof px2); }
   uint8_t* getPixels() { return px; }
   // ---- v9.0.0: the rear strip ----
@@ -70,7 +70,7 @@ public:
   // rear LED n, numbered like the front strip: LED n of both strips is at the same place on the rail
   void setRear(uint16_t n, uint32_t c) {
     if (n >= NUM_LEDS || rear != REAR_OWN) return;
-    uint16_t k = (uint16_t)bright + 1;
+    uint16_t k = (uint16_t)brightness + 1;
     px2[n * 3 + 0] = scaled((c >> 8) & 0xFF, k);
     px2[n * 3 + 1] = scaled((c >> 16) & 0xFF, k);
     px2[n * 3 + 2] = scaled(c & 0xFF, k);
@@ -81,7 +81,7 @@ public:
   uint16_t numPixels() const { return NUM_LEDS; }
   void setPixelColor(uint16_t n, uint32_t c) {
     if (n >= NUM_LEDS) return;
-    uint16_t k = (uint16_t)bright + 1;
+    uint16_t k = (uint16_t)brightness + 1;
     px[n * 3 + 0] = scaled((c >> 8) & 0xFF, k);     // G
     px[n * 3 + 1] = scaled((c >> 16) & 0xFF, k);    // R
     px[n * 3 + 2] = scaled(c & 0xFF, k);            // B
@@ -120,7 +120,7 @@ public:
   }
   void show() {
     if (!ok) return;
-    uint8_t keep = crumb; crumb = CR_LEDS;
+    uint8_t keep = currentJob; currentJob = JOB_LEDS;
     while ((uint32_t)(micros() - lastEnd) < 300) {}       // WS2812B latch: >= 280 us LOW
     rmt_transmit_config_t tc = {};
     tc.loop_count = 0;
@@ -135,14 +135,14 @@ public:
       if (rmt_tx_wait_all_done(ch[k], 50) != ESP_OK) good = false;
     if (!good) recover();
     lastEnd = micros();
-    crumb = keep;
+    currentJob = keep;
   }
 private:
   uint8_t px[NUM_LEDS * 3];
   uint8_t px2[NUM_LEDS * 3] = {0};      // v9.0.0: the rear strip's own picture (REAR_OFF: all dark)
   uint8_t rear = REAR_MIRROR;
   uint8_t gammaTab[256];
-  uint8_t bright = 255;
+  uint8_t brightness = 255;
   bool ok = false;
   uint32_t lastEnd = 0, lastStallMsg = 0;
   rmt_channel_handle_t ch[2] = {nullptr, nullptr};
@@ -186,7 +186,7 @@ private:
       if (rmt_enable(ch[k]) == ESP_OK) continue;
       if (enc[k]) { rmt_del_encoder(enc[k]); enc[k] = nullptr; }
       if (ch[k])  { rmt_del_channel(ch[k]);  ch[k] = nullptr; }
-      if (!makeChannel(k, k ? LED_PIN2 : LED_PIN)) ok = false;
+      if (!makeChannel(k, k ? PIN_REAR_STRIP : PIN_FRONT_STRIP)) ok = false;
     }
     uint32_t now = millis();
     if (!ok) Serial.println("LED driver: a channel won't restart - the strips are off until a reset");
@@ -198,7 +198,7 @@ private:
   }
 };
 
-DualStrip strip;
+LedStrips strip;
 
 // ============================================================================
 // LED helpers
@@ -228,7 +228,7 @@ uint32_t dimColor(uint32_t c, float k) {
   return strip.Color((uint8_t)(((c >> 16) & 0xFF) * k), (uint8_t)(((c >> 8) & 0xFF) * k), (uint8_t)((c & 0xFF) * k));
 }
 // a cheap, repeatable 0..1 noise value for flicker effects
-float hashNoise(uint32_t a, uint32_t b) {
+float flicker(uint32_t a, uint32_t b) {
   uint32_t h = a * 374761393UL + b * 668265263UL;
   h = (h ^ (h >> 13)) * 1274126177UL;
   return ((h ^ (h >> 16)) & 0xFFFF) / 65535.0f;

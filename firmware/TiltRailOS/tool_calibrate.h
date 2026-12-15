@@ -20,7 +20,7 @@
 // rail the checks don't suit can never lock the device. Started from Tools, lifting the
 // ball or a timeout keeps the old calibration.
 // On a G2 the ball's center at an end stop is 0.65 mm past the end LED (END_REST_OVER).
-namespace calib {
+namespace calibrate {
   enum CS : uint8_t { WHY, END_A, END_B, WARN, TRY, PICK, DONE };
   CS st; bool forced = false, saved = false; int backScr = SCR_TOOLS, doneScr = SCR_MENU; uint8_t fails = 0;
   uint32_t t0, lastFrame, lastOled, stableT0, zoneT0[2]; bool hintMid;
@@ -31,26 +31,26 @@ namespace calib {
   void begin(bool force, int backTo) { goScreen(SCR_CAL); forced = force; backScr = backTo; fails = 0; }
   void toEnd(CS which, uint32_t now) { st = which; t0 = now; stableT0 = 0; hintMid = false; lastOled = 0; }
   // put the calibration back as it was (leaving without saving)
-  void leave() { if (!saved) { calA = oldA; calB = oldB; presentMv = oldPresent; } forced = false; }
+  void leave() { if (!saved) { leftEnd = oldA; rightEnd = oldB; touchMv = oldPresent; } forced = false; }
   void enter() {
     onLeave = leave;
     st = WHY; t0 = millis(); saved = false; lastFrame = lastOled = 0;
-    oldA = calA; oldB = calB; oldPresent = presentMv;
-    oledMsg2("CALIBRATE", !forced ? "two quick steps" : rails::firstEver ? "first run: two quick steps" : "new rails: two quick steps");
+    oldA = leftEnd; oldB = rightEnd; oldPresent = touchMv;
+    showMessage("CALIBRATE", !forced ? "two quick steps" : rails::firstEver ? "first run: two quick steps" : "new rails: two quick steps");
   }
 
   void finish(const char* a, const char* b, int next) {
     st = DONE; t0 = millis(); doneScr = next;
     strip.clear(); strip.show();
-    oledMsg2(a, b);
+    showMessage(a, b);
   }
   void fail(uint32_t now) {
-    calA = oldA; calB = oldB; presentMv = oldPresent;
+    leftEnd = oldA; rightEnd = oldB; touchMv = oldPresent;
     fails++;
     if (!forced) { finish("NOT SAVED", "the old calibration stays", backScr); return; }
     if (fails >= 3) {                                     // never lock the device: fall back to the estimate
       rails::state = rails::ST_ESTIMATE; rails::active = -1; rails::apply();
-      oldA = calA; oldB = calB; oldPresent = presentMv;
+      oldA = leftEnd; oldB = rightEnd; oldPresent = touchMv;
       finish("USING AN ESTIMATE", "calibrate later: Settings, Tools", SCR_MENU);
       return;
     }
@@ -60,15 +60,15 @@ namespace calib {
   // true once the raw reading has held within +/-30 counts for `need` ms
   bool steady(uint32_t now, uint32_t need, float& avg, uint16_t& mv) {
     if (!present) { stableT0 = 0; return false; }
-    if (!stableT0 || fabsf((float)rawFilt - lastC) > 30.0f) { stableT0 = now; lastC = rawFilt; acc = 0; mvAcc = 0; nAcc = 0; }
-    acc += rawFilt; mvAcc += sWip; nAcc++;
+    if (!stableT0 || fabsf((float)rawCounts - lastC) > 30.0f) { stableT0 = now; lastC = rawCounts; acc = 0; mvAcc = 0; nAcc = 0; }
+    acc += rawCounts; mvAcc += wiperMv; nAcc++;
     if (now - stableT0 >= need && nAcc > 100) { avg = acc / nAcc; mv = (uint16_t)(mvAcc / nAcc); return true; }
     return false;
   }
 
   void save(uint32_t now) {
     rails::store(topAtCal, cA, cB, lowMv);
-    driftEvents = 0; driftAsked = false;                   // a fresh calibration: start the drift watch again
+    offEndCount = 0; askedToRecalibrate = false;                   // a fresh calibration: start the drift watch again
     saved = true; forced = false;
     Serial.printf("\n>> calibrated: left %.0f  right %.0f  top %u mV  low end %u mV\n", cA, cB, topAtCal, lowMv);
     jingleUp();
@@ -80,8 +80,8 @@ namespace calib {
   void drawEnd(uint32_t now, bool left, bool doubt, float prog) {
     oled.clearBuffer();
     oled.setFont(u8g2_font_6x10_tr);
-    oCenter(doubt ? "is the ball at the" : "roll the ball to the", 9);
-    oCenter(doubt ? "GREEN end?" : "GREEN end and wait", 20);
+    drawCentered(doubt ? "is the ball at the" : "roll the ball to the", 9);
+    drawCentered(doubt ? "GREEN end?" : "GREEN end and wait", 20);
     int xl = 14, xr = 114, yl = left ? 50 : 36, yr = left ? 36 : 50;
     oled.drawLine(xl, yl, xr, yr); oled.drawLine(xl, yl + 1, xr, yr + 1);
     oled.drawBox(left ? xl - 4 : xr + 1, (left ? yl : yr) - 9, 4, 11);            // the end stop
@@ -91,7 +91,7 @@ namespace calib {
     oled.drawDisc((int)bx, (int)by, 6);
     oled.setFont(u8g2_font_5x7_tr);
     if (prog > 0.02f) { oled.drawFrame(14, 57, 100, 6); oled.drawBox(14, 57, 1 + (int)(99 * prog), 6); }
-    else if (hintMid) oCenter("all the way to the end", 63);
+    else if (hintMid) drawCentered("all the way to the end", 63);
     oled.sendBuffer();
   }
   void stripEnd(uint32_t now, bool left) {
@@ -118,12 +118,12 @@ namespace calib {
       const float hiEnd = 0.80f * full, loEnd = 0.30f * full, farEnough = 0.50f * full;
       // could the reading be an end stop at all? A ball resting mid-rail is not, and its
       // "hold still" bar must not fill: the hint shows in its place.
-      bool plausible = present && (first ? (rawFilt > hiEnd || rawFilt < loEnd) : (fabsf((float)rawFilt - cA) >= farEnough));
+      bool plausible = present && (first ? (rawCounts > hiEnd || rawCounts < loEnd) : (fabsf((float)rawCounts - cA) >= farEnough));
       if (plausible) hintMid = false;
       // The left end reads high on a TiltRail. A low reading there nearly always means the ball
       // is at the other end, and saving it would mirror every light. So the screen asks, and only
       // a long hold is accepted: rails that really are wired the other way round still work.
-      bool doubt = first && present && rawFilt < loEnd;
+      bool doubt = first && present && rawCounts < loEnd;
       uint32_t need = doubt ? DOUBT_HOLD_MS : HOLD_MS;
       float c; uint16_t mv;
       if (steady(now, need, c, mv)) {
@@ -131,7 +131,7 @@ namespace calib {
         if (!ok) { hintMid = true; stableT0 = 0; lastOled = 0; }
         else if (first) { cA = c; mvA = mv; cue(CUE_STEP, 880, 90); toEnd(END_B, now); }
         else {
-          cB = c; mvB = mv; topAtCal = sTop; lowMv = mvA < mvB ? mvA : mvB;
+          cB = c; mvB = mv; topAtCal = railTopMv; lowMv = mvA < mvB ? mvA : mvB;
           cueRate(CUE_STEP, 1.12f, 1175, 90);
           warn[0] = 0;
           if (topAtCal > 2800)
@@ -141,9 +141,9 @@ namespace calib {
           if (lowMv > 0)
             Serial.printf("\n>> rail A is about %.0f ohm if R8/R9 are the factory 1.47k/480 (README jumper table)\n",
                           480.0f * (topAtCal - lowMv) / lowMv);
-          calA = cA; calB = cB; presentMv = rails::presenceFor(lowMv);   // live, not saved yet
-          if (warn[0]) { st = WARN; t0 = now; strip.clear(); strip.show(); oledMsg2("CHECK JUMPERS", warn); }
-          else { st = TRY; t0 = now; oledMsg2("TRY IT", "the light should follow the ball"); }
+          leftEnd = cA; rightEnd = cB; touchMv = rails::presenceFor(lowMv);   // live, not saved yet
+          if (warn[0]) { st = WARN; t0 = now; strip.clear(); strip.show(); showMessage("CHECK JUMPERS", warn); }
+          else { st = TRY; t0 = now; showMessage("TRY IT", "the light should follow the ball"); }
         }
         break;
       }
@@ -156,7 +156,7 @@ namespace calib {
       break; }
 
     case WARN:
-      if (now - t0 >= 4500) { st = TRY; t0 = now; oledMsg2("TRY IT", "the light should follow the ball"); }
+      if (now - t0 >= 4500) { st = TRY; t0 = now; showMessage("TRY IT", "the light should follow the ball"); }
       break;
 
     case TRY:
@@ -168,7 +168,7 @@ namespace calib {
       }
       if (now - t0 >= 4000) {
         st = PICK; t0 = now; zoneT0[0] = zoneT0[1] = 0;
-        oledMsg2("SAVE IT?", "hold on GREEN to save. ORANGE = do again");
+        showMessage("SAVE IT?", "hold on GREEN to save. ORANGE = do again");
       }
       break;
 
@@ -176,7 +176,7 @@ namespace calib {
       bool yes = ballStableNear(21.0f, 3.2f, 1200, now, zoneT0[0]);
       bool redo = ballStableNear(2.0f, 2.6f, 1500, now, zoneT0[1]);
       if (yes) { save(now); break; }
-      if (redo) { cue(CUE_CANCEL, 440, 120); toEnd(END_A, now); calA = oldA; calB = oldB; presentMv = oldPresent; break; }
+      if (redo) { cue(CUE_CANCEL, 440, 120); toEnd(END_A, now); leftEnd = oldA; rightEnd = oldB; touchMv = oldPresent; break; }
       if (now - t0 >= 30000) { fail(now); break; }
       if (now - lastFrame >= 16) {
         lastFrame = now; strip.clear();

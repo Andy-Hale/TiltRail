@@ -303,10 +303,10 @@ uint8_t updCheck(UpdInfo& u) {
 }
 void updProgress(uint32_t cur, uint32_t total) {
   oled.clearBuffer();
-  oled.setFont(u8g2_font_6x10_tr); oCenter("downloading update", 20);
+  oled.setFont(u8g2_font_6x10_tr); drawCentered("downloading update", 20);
   oled.drawFrame(14, 30, 100, 8);
   if (total > 0) oled.drawBox(14, 30, (int)(100ULL * cur / total), 8);
-  oCenter("do not power off", 54);
+  drawCentered("do not power off", 54);
   oled.sendBuffer();
 }
 }   // namespace fw
@@ -314,11 +314,11 @@ void updProgress(uint32_t cur, uint32_t total) {
 // ---- update screen state ----
 namespace upd {
   int phase; UpdInfo info; uint32_t doneT0;
-  void done(const char* a, const char* b) { oledMsg2(a, b); phase = 9; doneT0 = millis(); }
+  void done(const char* a, const char* b) { showMessage(a, b); phase = 9; doneT0 = millis(); }
   void enter() {
     phase = 0;
     if (WiFi.status() != WL_CONNECTED) { done("NO WIFI", "run WiFi Setup first"); return; }
-    oledMsg2("CHECKING...", "GitHub: latest release");
+    showMessage("CHECKING...", "GitHub: latest release");
   }
   void check() {
     info = UpdInfo();
@@ -336,24 +336,24 @@ namespace upd {
       char b[48]; snprintf(b, sizeof b, "%s needs a USB update first", info.version.c_str());
       done("UPDATE BY USB", b); return;
     }
-    phase = 1; listReset();
+    phase = 1; restartList();
   }
   void tick(uint32_t now) {
     if (phase == 9) { if (now - doneT0 >= 3500) goScreen(SCR_ONLINE); return; }
-    if (phase == 0 && !sfx::busy()) { check(); return; }
+    if (phase == 0 && !tune::busy()) { check(); return; }
     if (phase == 1) {
       char title[40]; snprintf(title, sizeof title, "found %s - install?", info.version.c_str());
       static const char* opts[] = {"Install", "Cancel"};
       int pick = listMenu(now, title, opts, 2);
       if (pick == 0) {
-        int pct = batt::pctShown();
-        if (!usbPresent() && pct >= 0 && pct < UPDATE_MIN_PCT) { done("PLUG IN USB", "the battery is too low to update"); return; }
-        phase = 2; oledMsg2("UPDATING", "do not power off");
+        int pct = battery::pctShown();
+        if (!usbConnected() && pct >= 0 && pct < UPDATE_MIN_PCT) { done("PLUG IN USB", "the battery is too low to update"); return; }
+        phase = 2; showMessage("UPDATING", "do not power off");
         strip.clear(); strip.show();
         char url[200]; snprintf(url, sizeof url, GH_FILE_FMT, info.version.c_str(), info.file.c_str());
         guardPause(true); const char* err = fw::fwInstall(url, info, fw::updProgress); guardPause(false);
         if (err) { cue(CUE_ERROR, 200, 200); done("UPDATE FAILED", err); return; }
-        oledMsg2("UPDATED", "restarting"); cue(CUE_SUCCESS, 990, 150); delay(1200);
+        showMessage("UPDATED", "restarting"); cue(CUE_SUCCESS, 990, 150); delay(1200);
         power::busOff();
         ESP.restart();
       }

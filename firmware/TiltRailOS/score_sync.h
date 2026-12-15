@@ -16,7 +16,7 @@
 // A score is sent once: `sent` remembers what the relay has for each game.
 #define SYNC_RELAY  "https://tiltrail-scores.tiltrail.workers.dev/v1/score"
 #define SYNC_BOARDS "https://raw.githubusercontent.com/Andy-Hale/TiltRail-scores/main/docs/scores.json"
-#if RAILS_G2_GEOM
+#if HANDHELD
 #define SYNC_GEOM "g2"             // rails of one length share a board: the G2 and the E2
 #else
 #define SYNC_GEOM "bench"
@@ -28,7 +28,7 @@
 #else
 #define SYNC_HW "BENCH"
 #endif
-namespace scoresync {
+namespace scoreSync {
   struct Game { const char* id; const char* title; uint8_t rules; bool lower; int lo, hi; bool tenths; };
   const int NG = 11;
   const Game GAMES[NG] = {
@@ -46,11 +46,11 @@ namespace scoresync {
   // this device's best in game g, or 0 when there is none
   int localBest(int g) {
     switch (g) {
-      case 0: return chase::high;
-      case 1: return scoreGet("lava2", 0);
-      case 2: return scoreGet("recall", 0);
-      case 3: { int v = scoreGet("summit", 99); return v >= 99 ? 0 : v; }
-      case 4: return scoreGet("tracer", 0);
+      case 0: return lumenChase::high;
+      case 1: return bestScore("lava2", 0);
+      case 2: return bestScore("recall", 0);
+      case 3: { int v = bestScore("summit", 99); return v >= 99 ? 0 : v; }
+      case 4: return bestScore("tracer", 0);
       default: return music::bestGet(music::MD_ALONG, g - 5);
     }
   }
@@ -226,17 +226,17 @@ namespace scoresync {
   uint8_t phase = PH_MENU; uint32_t doneT0 = 0, autoAfter = 0;
   bool autoMode = false, runAuto = false; int backTo = SCR_MENU;   // autoMode: the main loop asks for a send. runAuto: this visit is that send
   char itemBuf[2][20]; const char* items[4];
-  void done(const char* a, const char* b) { oledMsg2(a, b); phase = PH_DONE; doneT0 = millis(); }
+  void done(const char* a, const char* b) { showMessage(a, b); phase = PH_DONE; doneT0 = millis(); }
   // a game ended with a new best: send it when the menu comes back (the main loop asks this)
   bool autoDue() {
     return on && tag[0] && WiFi.status() == WL_CONNECTED && (int32_t)(millis() - autoAfter) >= 0 && anyPending();
   }
-  void startSend() { oledMsg2("SCORE SYNC", "sending your best scores"); strip.clear(); strip.show(); phase = PH_SEND; }
+  void startSend() { showMessage("SCORE SYNC", "sending your best scores"); strip.clear(); strip.show(); phase = PH_SEND; }
   void enter() {
     runAuto = autoMode; autoMode = false;
     if (runAuto) startSend(); else phase = PH_MENU;
   }
-  void leave() { if (runAuto) { runAuto = false; goScreen(backTo); } else { phase = PH_MENU; listReset(); } }
+  void leave() { if (runAuto) { runAuto = false; goScreen(backTo); } else { phase = PH_MENU; restartList(); } }
   void report(uint8_t r) {
     // never send in a loop: after a refusal wait an hour, after no answer (or an answer that left something waiting) 15 minutes
     autoAfter = millis() + (r == SR_REFUSED ? 3600000UL : (r == SR_OK && !anyPending()) ? 0UL : 900000UL);
@@ -259,7 +259,7 @@ namespace scoresync {
     else                     done("NOT SENT", "no answer. try again later");
   }
   void tick(uint32_t now) {
-    if (phase == PH_SEND) { if (!sfx::busy()) report(send()); return; }
+    if (phase == PH_SEND) { if (!tune::busy()) report(send()); return; }
     if (phase == PH_DONE) { if (now - doneT0 >= 3500) leave(); return; }
     snprintf(itemBuf[0], sizeof itemBuf[0], "Sync: %s", on ? "On" : "Off");
     snprintf(itemBuf[1], sizeof itemBuf[1], "Tag: %s", tag[0] ? tag : "(none)");
@@ -285,13 +285,13 @@ namespace scoresync {
   namespace board {
     bool loaded = false, failed = false, shown = false; int game = -1, drawn = -2; uint32_t failT0 = 0, lastFrame = 0;
     void enter() { loaded = failed = shown = false; game = -1; drawn = -2; lastFrame = 0; }
-    void draw(int g) {
+    void quickDraw(int g) {
       char line[26], sc[14];
       oled.clearBuffer();
-      oled.setFont(u8g2_font_6x10_tr); oCenter(GAMES[g].title, 9);
+      oled.setFont(u8g2_font_6x10_tr); drawCentered(GAMES[g].title, 9);
       oled.drawHLine(0, 11, 128);
       int n = entries[g] < ROWS ? entries[g] : ROWS;
-      if (!n) oCenter("no scores yet", 34);
+      if (!n) drawCentered("no scores yet", 34);
       for (int i = 0; i < n; i++) {
         bool mineBelow = i == ROWS - 1 && myRank[g] > ROWS;        // this device is further down: show it in the last row
         int r = mineBelow ? myRank[g] : i + 1;
@@ -299,33 +299,33 @@ namespace scoresync {
         snprintf(line, sizeof line, "%c%2d %s %12s", r == myRank[g] ? '>' : ' ', r, mineBelow ? tag : top[g][i].tag, sc);
         oled.drawStr(4, 22 + 10 * i, line);
       }
-      oled.setFont(u8g2_font_5x7_tr); oCenter("roll: games   lift: leave", 63);
+      oled.setFont(u8g2_font_5x7_tr); drawCentered("roll: games   lift: leave", 63);
       oled.sendBuffer();
     }
     void tick(uint32_t now) {
       if (failed) { if (now - failT0 >= 3500) goScreen(SCR_MENU); return; }
       if (!shown) {                                  // show "loading" before the download holds the loop
         shown = true;
-        if (WiFi.status() != WL_CONNECTED) { oledMsg2("NO WIFI", "run WiFi Setup first"); failed = true; failT0 = now; return; }
-        oledMsg2("LEADERBOARD", "loading the scores");
+        if (WiFi.status() != WL_CONNECTED) { showMessage("NO WIFI", "run WiFi Setup first"); failed = true; failT0 = now; return; }
+        showMessage("LEADERBOARD", "loading the scores");
         return;
       }
       if (!loaded) {
-        if (sfx::busy()) return;
+        if (tune::busy()) return;
         String text;
         guardPause(true); int code = fw::httpGetText(SYNC_BOARDS, text, 60000); guardPause(false);
-        if (code != 200 || text.indexOf("\"boards\"") < 0) { oledMsg2("NOT LOADED", "no answer. try again later"); failed = true; failT0 = millis(); return; }
+        if (code != 200 || text.indexOf("\"boards\"") < 0) { showMessage("NOT LOADED", "no answer. try again later"); failed = true; failT0 = millis(); return; }
         readBoards(text);
         loaded = true;
       }
       int g = present ? hoverWithHyst(game, (float)NUM_LEDS / NG, NG) : game;
       if (g < 0) g = 0;
       game = g;
-      if (game != drawn) { if (drawn >= 0) cue(CUE_HOVER, 1568, 10); drawn = game; draw(game); }
+      if (game != drawn) { if (drawn >= 0) cue(CUE_HOVER, 1568, 10); drawn = game; quickDraw(game); }
       if (now - lastFrame >= 25) {
         lastFrame = now; strip.clear();
         for (int i = 0; i < NG; i++) {
-          int a, b; menuSegment(i, NG, a, b); if (i < NG - 1) b--;
+          int a, b; itemLeds(i, NG, a, b); if (i < NG - 1) b--;
           fillLeds(a, b, strip.gamma32(i == game ? 0x00C8C8 : entries[i] ? 0x004878 : 0x3A3A3A));   // this game, a board with scores, an empty board
         }
         ballGlow(0xFFFFFF, 1.2f);

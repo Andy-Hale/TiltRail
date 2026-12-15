@@ -307,24 +307,24 @@ static_assert(sizeof(SCREEN_NAMES) / sizeof(SCREEN_NAMES[0]) == SCR_COUNT, "one 
 const char* scrName(uint8_t s) {
   return s < sizeof(SCREEN_NAMES) / sizeof(SCREEN_NAMES[0]) ? SCREEN_NAMES[s] : "?";
 }
-const char* crName(uint8_t c)  { return c < CR_COUNT ? CR_NAME[c] : "?"; }
+const char* crName(uint8_t c)  { return c < JOB_COUNT ? JOB_NAMES[c] : "?"; }
 
 void guardTask(void*) {
-  uint32_t lastRing = ringN, ringT0 = millis();
+  uint32_t lastRing = samplesTaken, ringT0 = millis();
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(250));
     // The loop runs on the other core, so the order matters: guardPause(false) sets the
     // heartbeat first and then ends the pause. Read them the other way round.
     bool paused = guardPaused;
     uint32_t beat = loopBeatMs;
-    uint32_t now = millis(), rn = ringN;
+    uint32_t now = millis(), rn = samplesTaken;
     if (rn != lastRing) { lastRing = rn; ringT0 = now; }
     if (paused || wifiSetup::open) { ringT0 = now; continue; }
     uint8_t kind = 0;                           // signed differences: a beat newer than now is fine
     if ((int32_t)(now - beat) > (int32_t)GUARD_LOOP_MS) kind = 1;          // the main loop stopped
     else if ((int32_t)(now - ringT0) > (int32_t)GUARD_SAMPLER_MS) kind = 2;  // the sampler stopped
     if (!kind) continue;
-    uint8_t c = crumb, sc = crumbScr;
+    uint8_t c = currentJob, sc = crumbScr;
     hangInfo = (uint32_t)c | ((uint32_t)sc << 8) | ((uint32_t)kind << 16);
     hangUptimeS = now / 1000;
     hangMagic = HANG_MAGIC;
@@ -391,9 +391,9 @@ void bootReport() {
   hangMagic = 0;
   if (!l1[0]) return;
   oled.clearBuffer();
-  oled.setFont(u8g2_font_ncenB10_tr); oCenter(l1, 16);
-  oled.setFont(u8g2_font_6x10_tr);    oCenter(l2, 38);
-  oled.setFont(u8g2_font_5x7_tr);     oCenter(l3, 56);
+  oled.setFont(u8g2_font_ncenB10_tr); drawCentered(l1, 16);
+  oled.setFont(u8g2_font_6x10_tr);    drawCentered(l2, 38);
+  oled.setFont(u8g2_font_5x7_tr);     drawCentered(l3, 56);
   oled.sendBuffer();
   delay(3000);
 }
@@ -405,10 +405,10 @@ void bootReport() {
 // once whether to recalibrate.
 void driftWatch(uint32_t now) {
   static uint32_t t0 = 0; static bool counted = false;
-  bool beyond = present && (ballP < -1.2f || ballP > (float)(NUM_LEDS - 1) + 1.2f);
+  bool beyond = present && (ballPos < -1.2f || ballPos > (float)(NUM_LEDS - 1) + 1.2f);
   if (!beyond) { t0 = 0; counted = false; return; }
   if (!t0) t0 = now;
-  else if (!counted && now - t0 >= 1000) { counted = true; if (driftEvents < 250) driftEvents++; }
+  else if (!counted && now - t0 >= 1000) { counted = true; if (offEndCount < 250) offEndCount++; }
 }
 
 // ---- v8.0.0: the way into Calibrate that needs no menu: tap the ball on the rails
@@ -430,33 +430,33 @@ uint32_t bootMs = 0; bool trialDone = false;      // v9.0.0: for the trial run o
 void setup() {
   bootMs = millis(); trialDone = false;
   // v7.5.2: keep the last run's breadcrumb for bootReport(), then start this run's
-  bootCrumbOk = (crumbMagic == HANG_MAGIC); bootCrumb = crumb; bootScr = crumbScr;
-  crumbMagic = HANG_MAGIC; crumb = CR_BOOT; crumbScr = 0;
+  bootCrumbOk = (crumbMagic == HANG_MAGIC); bootCrumb = currentJob; bootScr = crumbScr;
+  crumbMagic = HANG_MAGIC; currentJob = JOB_STARTUP; crumbScr = 0;
   // safe state first: 5 V bus off, amp muted, buzzer quiet, rail sensor on
-  pinMode(BOOST_EN, OUTPUT); digitalWrite(BOOST_EN, LOW);
-  pinMode(AMP_SD, OUTPUT);   digitalWrite(AMP_SD, LOW);
-  pinMode(BUZZ, OUTPUT);     digitalWrite(BUZZ, LOW);
-  pinMode(SENSE_EN, OUTPUT); digitalWrite(SENSE_EN, LOW);
-  pinMode(CHG_PIN, INPUT);   pinMode(PGOOD_PIN, INPUT);   // open drain, pulled up by R23 / R24
-  pinMode(IMU_INT, INPUT);
+  pinMode(PIN_5V_ON, OUTPUT); digitalWrite(PIN_5V_ON, LOW);
+  pinMode(PIN_AMP, OUTPUT);   digitalWrite(PIN_AMP, LOW);
+  pinMode(PIN_BUZZER, OUTPUT);     digitalWrite(PIN_BUZZER, LOW);
+  pinMode(PIN_SENSOR_OFF, OUTPUT); digitalWrite(PIN_SENSOR_OFF, LOW);
+  pinMode(PIN_CHARGING, INPUT);   pinMode(PIN_USB_POWER, INPUT);   // open drain, pulled up by R23 / R24
+  pinMode(PIN_MOTION, INPUT);
   strip.begin();                      // both data lines LOW while the bus is still off
   Serial.begin(115200);
   Serial.setTimeout(100);             // console m / k numbers arrive with the line
   esp_sleep_wakeup_cause_t wake = esp_sleep_get_wakeup_cause();
   analogReadResolution(12);
-  analogSetPinAttenuation(SENSE, ADC_11db);
-  analogSetPinAttenuation(SENSE_TOP, ADC_11db);
-  analogSetPinAttenuation(VBAT, ADC_11db);
-  samplerBegin();                     // v7.5.1: core 0 samples the rail at 1 kHz from here on
+  analogSetPinAttenuation(PIN_WIPER, ADC_11db);
+  analogSetPinAttenuation(PIN_RAIL_TOP, ADC_11db);
+  analogSetPinAttenuation(PIN_BATTERY, ADC_11db);
+  startSampler();                     // v7.5.1: core 0 samples the rail at 1 kHz from here on
   loopBeatMs = millis();              // v7.5.2: the hang guard watches setup() too
   xTaskCreatePinnedToCore(guardTask, "guard", 4096, nullptr, 5, nullptr, 0);
   randomSeed(esp_random());
-  cfgLoad();
-  scoresync::load();                 // v9.1.0
+  loadSettings();
+  scoreSync::load();                 // v9.1.0
   rails::load();
-  chase::loadHigh();
+  lumenChase::loadHigh();
   applyBrightness();
-  strip.setRearMode(cfg.rearOff ? DualStrip::REAR_OFF : DualStrip::REAR_MIRROR);
+  strip.setRearMode(settings.rearStripOff ? LedStrips::REAR_OFF : LedStrips::REAR_MIRROR);
   Wire.begin(PIN_SDA, PIN_SCL);
   oled.begin(); oled.setBusClock(400000);
   bootReport();                       // v7.5.2: RECOVERED / RESTARTED, if the last run ended badly
@@ -465,24 +465,24 @@ void setup() {
     Serial.printf("LEDs: ESP-IDF RMT driver, %u + %u symbol buffers\n", strip.bufSymbols(0), strip.bufSymbols(1));
     esp_log_level_set("rmt", ESP_LOG_NONE);   // stalls are reported by TiltRail OS itself
   } else Serial.println("LEDs: RMT channels failed to start - the strips stay dark");
-  imu::begin();
-  oledMsg2(wake == ESP_SLEEP_WAKEUP_EXT0 ? "GOOD MORNING" : OS_NAME, FW_VERSION);
-  audioBegin();                       // I2S runs from here on; the amp stays muted until the bus is up
+  motionSensor::begin();
+  showMessage(wake == ESP_SLEEP_WAKEUP_EXT0 ? "GOOD MORNING" : OS_NAME, FW_VERSION);
+  startSound();                       // I2S runs from here on; the amp stays muted until the bus is up
                                       // (DEVICE_G2: sets up the buzzer's PWM instead; the amp stays off)
   power::busOnNow();
-  bool hello = wake == ESP_SLEEP_WAKEUP_EXT0 ? sleepmgr::wokenByMotion() : wake != ESP_SLEEP_WAKEUP_EXT1;
+  bool hello = wake == ESP_SLEEP_WAKEUP_EXT0 ? autoSleep::wokenByMotion() : wake != ESP_SLEEP_WAKEUP_EXT1;
   if (hello) cue(CUE_WAKE);           // a speaker build says hello (woken by the charger: quiet)
   wifiTryConnect();
   delay(900);
   // v8.0.0: which rails are fitted? This picks their calibration, or asks for one.
   rails::bootCheck();
   rails::print();
-  listReset();
-  sleepmgr::touch(millis());
-  bench::help();
+  restartList();
+  autoSleep::touch(millis());
+  console::help();
   bool newLogin = wifiSetup::justSaved();
-  if (rails::state == rails::ST_NEED_CAL) calib::begin(true, SCR_MENU);
-  else if (newLogin) { goScreen(SCR_NETSTAT); absentHoldUntil = millis() + 60000; }        // the ball may still be off
+  if (rails::state == rails::ST_NEED_CAL) calibrate::begin(true, SCR_MENU);
+  else if (newLogin) { goScreen(SCR_NETSTAT); ballMayBeOffUntil = millis() + 60000; }        // the ball may still be off
   else if (wake == ESP_SLEEP_WAKEUP_EXT1 && !present) goScreen(SCR_CHARGE);   // woken by USB being plugged in
   loopBeatMs = millis();
 }
@@ -496,25 +496,25 @@ void loop() {
   nextUs = micros() + 2000;
   {
     crumbScr = (uint8_t)scr;                                       // v7.5.2: breadcrumbs
-    crumb = CR_SENSE;   bool fresh = updateSense();
+    currentJob = JOB_SENSING;   bool fresh = updateBall();
     uint32_t now = millis();
-    if (fresh) bench::sample();
-    crumb = CR_BATT;    batt::tick(now);
-    crumb = CR_CONSOLE; bench::service(now);
-    { static int8_t usbWas = -1; int8_t u = usbPresent() ? 1 : 0;      // v9.0.0: USB plugged in: a cue (speaker builds)
+    if (fresh) console::sample();
+    currentJob = JOB_BATTERY;    battery::tick(now);
+    currentJob = JOB_CONSOLE; console::service(now);
+    { static int8_t usbWas = -1; int8_t u = usbConnected() ? 1 : 0;      // v9.0.0: USB plugged in: a cue (speaker builds)
       if (usbWas == 0 && u == 1) cue(CUE_PLUG);
       usbWas = u; }
-    crumb = CR_SLEEP;   sleepmgr::service(now);
-    crumb = CR_SOUND;   buzzService(now);
+    currentJob = JOB_SLEEP;   autoSleep::service(now);
+    currentJob = JOB_SOUND;   updateSound(now);
     {                                              // v9.0.0: a new firmware is confirmed once it has run a while
-      if (!trialDone && now - bootMs >= UPDATE_TRIAL_MS && strip.isOk() && ringN > 1000) {
+      if (!trialDone && now - bootMs >= UPDATE_TRIAL_MS && strip.isOk() && samplesTaken > 1000) {
         trialDone = true;
         if (fw::fwOnTrial()) { fw::fwConfirm(); Serial.println("update: this firmware is confirmed"); }
       } }
-    crumb = CR_APP;
+    currentJob = JOB_SCREEN;
 
     // console requests (v8.0.0): C = calibrate, X = forget every rail calibration
-    if (calRequest) { calRequest = false; calib::begin(false, SCR_MENU); }
+    if (calRequest) { calRequest = false; calibrate::begin(false, SCR_MENU); }
     if (keyTestRequest) {                          // v9.0.0: 'U' - does this firmware accept a file signed with the update key?
       keyTestRequest = false;
       Serial.printf("\n>> update key self-test: %s\n", fw::fwSelfTest() ? "PASS - updates signed with the TiltRail key will be accepted" : "FAIL - this firmware would refuse every update");
@@ -524,13 +524,13 @@ void loop() {
       Serial.printf("\n>> score sync signing self-test: %s\n", fw::syncSelfTest() ? "PASS" : "FAIL - Score Sync can not sign on this board");
     }
     if (eraseRequest) {
-      eraseRequest = false; rails::eraseAll(); rails::evaluate(sTop);
+      eraseRequest = false; rails::eraseAll(); rails::evaluate(railTopMv);
       Serial.println("\n>> every rail calibration erased");
     }
 
     static int scaleNote = -1; static uint32_t scaleNext = 0;
-    if (bench::scaleRequest) {                     // 'y': every lane's note for the song last opened in Music
-      bench::scaleRequest = false; music::buildLanes();
+    if (console::scaleRequest) {                     // 'y': every lane's note for the song last opened in Music
+      console::scaleRequest = false; music::buildLanes();
       Serial.printf("\n>> Music test scale: %s, %d notes\n", music::SONGS[music::songI].name, music::nLane);
       scaleNote = 0; scaleNext = now;
     }
@@ -544,67 +544,67 @@ void loop() {
     // abandonment fallback: prolonged ball absence returns to the main menu
     // (not while Calibrate is required, on the charge screen, or while a game has asked
     // for time to hand the rig over)
-    if (present) absentT0 = 0;
-    else if (!absentT0) absentT0 = now;
-    else if (now - absentT0 >= ABSENT_EXIT_MS && now >= absentHoldUntil && scr != SCR_MENU &&
-             scr != SCR_CHARGE && !(scr == SCR_CAL && calib::forced)) {
-      absentT0 = 0; silence();
+    if (present) ballOffSince = 0;
+    else if (!ballOffSince) ballOffSince = now;
+    else if (now - ballOffSince >= ABSENT_EXIT_MS && now >= ballMayBeOffUntil && scr != SCR_MENU &&
+             scr != SCR_CHARGE && !(scr == SCR_CAL && calibrate::forced)) {
+      ballOffSince = 0; silence();
       jingleDown(); goScreen(SCR_MENU);
     }
 
     // v9.1.0: back at a menu with a new best score and Score Sync on: send it first
-    if (!scrEntered && (scr == SCR_MENU || scr == SCR_GAMES) && scoresync::autoDue()) {
-      scoresync::backTo = scr; scoresync::autoMode = true; goScreen(SCR_SYNC);
+    if (!scrEntered && (scr == SCR_MENU || scr == SCR_GAMES) && scoreSync::autoDue()) {
+      scoreSync::backTo = scr; scoreSync::autoMode = true; goScreen(SCR_SYNC);
     }
     if (!scrEntered) {
-      scrEntered = true; listReset();
-      if (scr != SCR_MENU) attract::on = false;
+      scrEntered = true; restartList();
+      if (scr != SCR_MENU) idleScenes::on = false;
       switch (scr) {
-        case SCR_CHASE:    chase::enter();  break;
+        case SCR_CHASE:    lumenChase::enter();  break;
         case SCR_LAVA:     lava::enter();   break;
         case SCR_TRACER:   tracer::enter(); break;
         case SCR_MUSIC:    music::enter();  break;
         case SCR_RECALL:   recall::enter(); break;
-        case SCR_SUMMIT:   summit::enter(); break;
-        case SCR_DRAW:     draw::enter();   break;
-        case SCR_RAILCHECK: railcheck::enter(); break;
-        case SCR_METER:    meter::enter();  break;
-        case SCR_RAINBOW:  rainbow::enter(); break;
-        case SCR_CAL:      calib::enter();  break;
+        case SCR_SUMMIT:   summitPutt::enter(); break;
+        case SCR_DRAW:     quickDraw::enter();   break;
+        case SCR_RAILCHECK: railCheck::enter(); break;
+        case SCR_METER:    contactMeter::enter();  break;
+        case SCR_RAINBOW:  rainbowPlay::enter(); break;
+        case SCR_CAL:      calibrate::enter();  break;
         case SCR_CONFIRM:  confirm::enter(); break;
-        case SCR_CHARGE:   chargeui::enter(); break;
-        case SCR_NAMETYPE: nameEntry::enter(); break;
+        case SCR_CHARGE:   chargeScreen::enter(); break;
+        case SCR_NAMETYPE: textEntry::enter(); break;
         case SCR_WIFI:     wifiSetup::enter(); break;
         case SCR_BRIGHT:   onLeave = applyBrightness; break;
         case SCR_VOLUME:   onLeave = applyVolume; break;
         case SCR_UPDATE:   upd::enter();    break;
-        case SCR_NETSTAT:  netstat::enter(); break;
-        case SCR_SYNC:     scoresync::enter(); break;
-        case SCR_BOARD:    scoresync::board::enter(); break;
+        case SCR_NETSTAT:  wifiStatus::enter(); break;
+        case SCR_SYNC:     scoreSync::enter(); break;
+        case SCR_BOARD:    scoreSync::board::enter(); break;
         default: break;
       }
       now = millis();     // an enter() can draw, play a jingle or use the network: the screen's
                           // first tick must not run on a clock older than the times enter() saved
     }
 
-    if (bench::ledTest) bench::ledTestTick(now, fresh);    // v7.5.1: the console's LED test owns the strips
+    if (console::ledTest) console::ledTestTick(now, fresh);    // v7.5.1: the console's LED test owns the strips
     else switch (scr) {
     case SCR_MENU: {
       rails::watch(now);
-      if (rails::state == rails::ST_NEED_CAL) { attract::on = false; calib::begin(true, SCR_MENU); break; }
-      if (tapRescue(now)) { attract::on = false; calib::begin(false, SCR_MENU); break; }
+      if (rails::state == rails::ST_NEED_CAL) { idleScenes::on = false; calibrate::begin(true, SCR_MENU); break; }
+      if (tapRescue(now)) { idleScenes::on = false; calibrate::begin(false, SCR_MENU); break; }
       // v9.0.0: on USB power with a battery and no ball, the charge screen takes over
-      if (!present && absentT0 && now - absentT0 >= 1500 && usbPresent() && batt::valid) {
-        attract::on = false; goScreen(SCR_CHARGE); break;
+      if (!present && ballOffSince && now - ballOffSince >= 1500 && usbConnected() && battery::valid) {
+        idleScenes::on = false; goScreen(SCR_CHARGE); break;
       }
-      if (!present && (attract::on || (absentT0 && now - absentT0 >= 1500))) {
-        if (!attract::on) attract::start(now);            // v8.0.0: no ball -> the attract scenes
-        attract::tick(now);
+      if (!present && (idleScenes::on || (ballOffSince && now - ballOffSince >= 1500))) {
+        if (!idleScenes::on) idleScenes::start(now);            // v8.0.0: no ball -> the attract scenes
+        idleScenes::tick(now);
         break;
       }
-      if (attract::on) { attract::stop(); cue(CUE_PLACE, 880, 60); listReset(); }
-      if (present && driftEvents >= 3 && !driftAsked && rails::state == rails::ST_OK) {
-        driftAsked = true;
+      if (idleScenes::on) { idleScenes::stop(); cue(CUE_PLACE, 880, 60); restartList(); }
+      if (present && offEndCount >= 3 && !askedToRecalibrate && rails::state == rails::ST_OK) {
+        askedToRecalibrate = true;
         confirm::ask(confirm::A_RECAL, 0, "RECALIBRATE?", "the reading looks off", false, SCR_MENU);
         break;
       }
@@ -624,7 +624,7 @@ void loop() {
         else if (pick == 1) goScreen(SCR_LAVA);
         else if (pick == 2) goScreen(SCR_RECALL);
         else if (pick == 3) goScreen(SCR_SUMMIT);
-        else if (pick == 4) { gamesPage = 1; listReset(); }
+        else if (pick == 4) { gamesPage = 1; restartList(); }
         else if (pick == 5) goScreen(SCR_MENU);
       } else {
         int pick = listMenu(now, "MORE GAMES", GAMES2_ITEMS, N_GAMES2);
@@ -632,7 +632,7 @@ void loop() {
         else if (pick == 1) goScreen(SCR_TRACER);
         else if (pick == 2) goScreen(SCR_DRAW);
         else if (pick == 3) goScreen(SCR_RAINBOW);
-        else if (pick == 4) { gamesPage = 0; listReset(); }
+        else if (pick == 4) { gamesPage = 0; restartList(); }
       }
       break; }
 
@@ -641,15 +641,15 @@ void loop() {
     case SCR_LAVA:   lava::tick(now);   break;
     case SCR_TRACER: tracer::tick(now); break;
     case SCR_MUSIC:  music::tick(now);  break;
-    case SCR_SUMMIT: summit::tick(now); break;
-    case SCR_DRAW:   draw::tick(now);   break;
-    case SCR_CHASE:   chase::tick(now);   break;
-    case SCR_RAINBOW: rainbow::tick(now); break;
-    case SCR_CAL:     calib::tick(now);   break;
-    case SCR_RAILCHECK: railcheck::tick(now); break;
-    case SCR_METER:   meter::tick(now);   break;
+    case SCR_SUMMIT: summitPutt::tick(now); break;
+    case SCR_DRAW:   quickDraw::tick(now);   break;
+    case SCR_CHASE:   lumenChase::tick(now);   break;
+    case SCR_RAINBOW: rainbowPlay::tick(now); break;
+    case SCR_CAL:     calibrate::tick(now);   break;
+    case SCR_RAILCHECK: railCheck::tick(now); break;
+    case SCR_METER:   contactMeter::tick(now);   break;
     case SCR_CONFIRM: confirm::tick(now); break;
-    case SCR_CHARGE:  chargeui::tick(now); break;
+    case SCR_CHARGE:  chargeScreen::tick(now); break;
 
     case SCR_SETTINGS: {
       int pick = listMenu(now, "SETTINGS", SET_ITEMS, 6);
@@ -680,17 +680,17 @@ void loop() {
     case SCR_REAR: {                               // v9.0.0: the rear strip, shown live as the ball hovers
       menuTop = rearTop;
       int pick = listMenu(now, "REAR STRIP", REAR_ITEMS, 2);
-      if (ls.hover >= 0) strip.setRearMode(ls.hover == 1 ? DualStrip::REAR_OFF : DualStrip::REAR_MIRROR);
+      if (ls.hover >= 0) strip.setRearMode(ls.hover == 1 ? LedStrips::REAR_OFF : LedStrips::REAR_MIRROR);
       if (pick >= 0) {
-        cfg.rearOff = (pick == 1) ? 1 : 0; cfgSave();
-        cue(cfg.rearOff ? CUE_OFF : CUE_ON);
+        settings.rearStripOff = (pick == 1) ? 1 : 0; saveSettings();
+        cue(settings.rearStripOff ? CUE_OFF : CUE_ON);
         goScreen(SCR_DEVICE);
       }
       break; }
 
     case SCR_TOOLS: {
       int pick = listMenu(now, "TOOLS", TOOLS_ITEMS, 6);
-      if (pick == 0) calib::begin(false, SCR_TOOLS);
+      if (pick == 0) calibrate::begin(false, SCR_TOOLS);
       else if (pick == 1) goScreen(SCR_RAILCHECK);
       else if (pick == 2) goScreen(SCR_METER);
       else if (pick == 3) {
@@ -705,11 +705,11 @@ void loop() {
       if (!resetPage) {
         int pick = listMenu(now, "RESET WHICH SCORES?", RESET_ITEMS, 6);
         if (pick == 5) goScreen(SCR_TOOLS);
-        else if (pick == 4) { resetPage = 1; listReset(); }
+        else if (pick == 4) { resetPage = 1; restartList(); }
         else if (pick >= 0) confirm::ask(confirm::A_RESET, RESET_ARG[pick], "RESET SCORES?", RESET_ITEMS[pick], true, SCR_TOOLS);
       } else {
         int pick = listMenu(now, "RESET WHICH SCORES?", RESET2_ITEMS, 4);
-        if (pick == 3) { resetPage = 0; listReset(); }
+        if (pick == 3) { resetPage = 0; restartList(); }
         else if (pick >= 0) confirm::ask(confirm::A_RESET, RESET2_ARG[pick], "RESET SCORES?", RESET2_ITEMS[pick], true, SCR_TOOLS);
       }
       break; }
@@ -717,45 +717,45 @@ void loop() {
     case SCR_BRIGHT: {
       int pick = listMenu(now, "BRIGHTNESS", BR_ITEMS, 6);
       // live preview: hovering changes brightness immediately
-      if (ls.hover >= 0) strip.setBrightness(clampBright(BR_VALS[ls.hover]));
-      if (pick >= 0) { cfg.bright = BR_VALS[pick]; cfgSave(); goScreen(SCR_SETTINGS); }
+      if (ls.hover >= 0) strip.setBrightness(allowedBrightness(BR_VALS[ls.hover]));
+      if (pick >= 0) { settings.brightness = BR_VALS[pick]; saveSettings(); goScreen(SCR_SETTINGS); }
       break; }
 
     case SCR_VOLUME: {
       static int heard = -1;
-      int pick = listMenu(now, "VOLUME", VOL_ITEMS, VOL_STEPS);
+      int pick = listMenu(now, "VOLUME", VOL_ITEMS, VOLUME_STEPS);
       if (pick >= 0) {
-        cfg.volume = pick; cfgSave(); applyVolume(); cue(CUE_VOLUME, 880, 120); heard = -1;
+        settings.volume = pick; saveSettings(); applyVolume(); cue(CUE_VOLUME, 880, 120); heard = -1;
         goScreen(SCR_SETTINGS);
       } else if (ls.hover != heard) {              // v8.0.0: hear each step as the ball reaches it
         heard = ls.hover;
         if (heard >= 0) {
-          uint8_t keep = cfg.volume; cfg.volume = (uint8_t)heard;
-          ampEnable(busOn && heard > 0); cue(CUE_VOLUME, 880, 160);
-          cfg.volume = keep;
+          uint8_t keep = settings.volume; settings.volume = (uint8_t)heard;
+          ampEnable(bus5V && heard > 0); cue(CUE_VOLUME, 880, 160);
+          settings.volume = keep;
         }
       }
       break; }
 
     case SCR_NAME: {
-      int pick = listMenu(now, cfg.name, NAME_ITEMS, 4);
+      int pick = listMenu(now, settings.name, NAME_ITEMS, 4);
       if (pick == 0) {
-        snprintf(cfg.name, sizeof(cfg.name), "%s-%s", ADJ[random(0, 12)], NOUN[random(0, 12)]);
-        cfg.name[15] = 0; cfgSave();
+        snprintf(settings.name, sizeof(settings.name), "%s-%s", ADJ[random(0, 12)], NOUN[random(0, 12)]);
+        settings.name[15] = 0; saveSettings();
       }
       else if (pick == 1) goScreen(SCR_NAMETYPE);
       else if (pick == 2 || pick == 3) goScreen(SCR_DEVICE);
       break; }
 
-    case SCR_NAMETYPE: nameEntry::tick(now); break;
+    case SCR_NAMETYPE: textEntry::tick(now); break;
     case SCR_NOTE: note::tick(now); break;
 
     case SCR_WIFI: wifiSetup::tick(now); break;
 
     case SCR_UPDATE: upd::tick(now); break;
-    case SCR_NETSTAT: netstat::tick(now); break;
-    case SCR_SYNC:  scoresync::tick(now); break;
-    case SCR_BOARD: scoresync::board::tick(now); break;
+    case SCR_NETSTAT: wifiStatus::tick(now); break;
+    case SCR_SYNC:  scoreSync::tick(now); break;
+    case SCR_BOARD: scoreSync::board::tick(now); break;
 
     case SCR_ABOUT: {
       static uint32_t lastAbout = 0, lfA = 0;
@@ -764,19 +764,19 @@ void loop() {
         lastAbout = now;
         char ip[20], l3[40], rl[56], osl[40];
         snprintf(ip, sizeof ip, "%s", WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "no wifi");
-        int pct = batt::pctShown();
-        if (pct >= 0) snprintf(l3, sizeof l3, "battery %d%%%s", pct, chargingNow() ? " charging" : usbPresent() ? " on USB" : "");
+        int pct = battery::pctShown();
+        if (pct >= 0) snprintf(l3, sizeof l3, "battery %d%%%s", pct, charging() ? " charging" : usbConnected() ? " on USB" : "");
         else          snprintf(l3, sizeof l3, "no battery found");
         if (rails::active >= 0) snprintf(rl, sizeof rl, "rails: set %d of %d saved", rails::active + 1, rails::used());
         else if (rails::state == rails::ST_OPEN) snprintf(rl, sizeof rl, "rails: none found");
         else snprintf(rl, sizeof rl, "rails: not calibrated");
         oled.clearBuffer();
         oled.setFont(u8g2_font_6x10_tr);
-        oCenter(cfg.name, 10);
+        drawCentered(settings.name, 10);
         snprintf(osl, sizeof osl, "%s %s", OS_NAME, FW_VERSION);      // "TiltRail OS v8.0.1 G2" is 21 letters:
-        oCenter(oled.getStrWidth(osl) <= 128 ? osl : FW_VERSION, 22);  // a full line. Longer: the version alone
-        oCenter(ip, 34);
-        oCenter(l3, 46);
+        drawCentered(oled.getStrWidth(osl) <= 128 ? osl : FW_VERSION, 22);  // a full line. Longer: the version alone
+        drawCentered(ip, 34);
+        drawCentered(l3, 46);
         oled.setFont(u8g2_font_5x7_tr);
         const char* foot[7]; int nf = 0; char sb[28], cb[28];
         foot[nf++] = "lift the ball to leave";
@@ -789,7 +789,7 @@ void loop() {
         foot[nf++] = "repo: TiltRail";
         if (strip.stalls) { snprintf(sb, sizeof sb, "LED recoveries: %lu", (unsigned long)strip.stalls); foot[nf++] = sb; }
         if (bootNote[0]) foot[nf++] = bootNote;          // v7.5.2: why the last run ended
-        oCenter(foot[(now / 2500) % nf], 62);
+        drawCentered(foot[(now / 2500) % nf], 62);
         oled.sendBuffer();
       }
       break; }
@@ -797,7 +797,7 @@ void loop() {
     default: break;
     }
   }
-  crumb = CR_IDLE;
+  currentJob = JOB_IDLE;
   loopBeatMs = millis();                                           // v7.5.2: the guard's heartbeat
   delayMicroseconds(500);
 }

@@ -13,7 +13,7 @@
 // strip gives no hint of the order, so somebody who can't read the screen can't pass.
 // Holding on a wrong color, or 20 s without progress, cancels.
 void resetScores(int which);             // defined after the games
-namespace calib { void begin(bool force, int backTo); }
+namespace calibrate { void begin(bool force, int backTo); }
 namespace confirm {
   enum : uint8_t { A_NONE, A_RESET, A_UNDO_CAL, A_RECAL };
   enum CS : uint8_t { ASK, READ, RESULT };
@@ -36,14 +36,14 @@ namespace confirm {
 
   void enter() {
     st = ASK; t0 = millis(); lastFrame = lastOled = 0; holdT0 = endT0 = 0;
-    float p = present ? ballP : 21.0f;
+    float p = present ? ballPos : 21.0f;
     yesC = 21.0f;
     for (int k = 0; k < 40; k++) {
       float c = 6.0f + random(0, 31);                    // LED 6 .. 36
       if (fabsf(c - p) >= 9.0f) { yesC = c; break; }
     }
     if (fabsf(yesC - p) < 9.0f) yesC = (p < 21.0f) ? p + 12.0f : p - 12.0f;
-    leftEnds = !(present && (ballP <= 2.5f || ballP >= NUM_LEDS - 3.5f));
+    leftEnds = !(present && (ballPos <= 2.5f || ballPos >= NUM_LEDS - 3.5f));
   }
 
   void finish(bool yes, const char* a, const char* b) {
@@ -51,7 +51,7 @@ namespace confirm {
     snprintf(resultA, sizeof resultA, "%s", a); snprintf(resultB, sizeof resultB, "%s", b);
     st = RESULT; t0 = millis();
     strip.clear(); strip.show();
-    oledMsg2(resultA, resultB);
+    showMessage(resultA, resultB);
     if (yes) jingleDown(); else cue(CUE_CANCEL, 300, 150);
   }
 
@@ -61,13 +61,13 @@ namespace confirm {
       bool ok = rails::undo();
       finish(ok, ok ? "CALIBRATION" : "NOTHING TO UNDO", ok ? "the one before is back" : "no earlier calibration");
     }
-    else if (act == A_RECAL) { act = A_NONE; calib::begin(false, backScr); }
+    else if (act == A_RECAL) { act = A_NONE; calibrate::begin(false, backScr); }
     else finish(false, "CANCELED", "nothing changed");
   }
 
   void startReading() {
     st = READ; t0 = millis(); step = 0; lastProgress = t0; lastOled = 0;
-    float p = present ? ballP : -99.0f;
+    float p = present ? ballPos : -99.0f;
     uint8_t pick[6]; int n = 0;
     for (uint8_t i = 0; i < 6; i++) if (fabsf(SPOTS[i] - p) > 5.0f) pick[n++] = i;
     for (int i = n - 1; i > 0; i--) { int j = random(0, i + 1); uint8_t t = pick[i]; pick[i] = pick[j]; pick[j] = t; }
@@ -90,7 +90,7 @@ namespace confirm {
 
     if (st == ASK) {
       bool yes = ballStableNear(yesC, 2.6f, 3000, now, holdT0);
-      bool atEnd = present && (ballP <= 2.5f || ballP >= NUM_LEDS - 3.5f);
+      bool atEnd = present && (ballPos <= 2.5f || ballPos >= NUM_LEDS - 3.5f);
       if (present && !atEnd) leftEnds = true;
       if (atEnd && leftEnds) { if (!endT0) endT0 = now; } else endT0 = 0;
       if (yes) { if (reading) startReading(); else execute(); return; }
@@ -110,11 +110,11 @@ namespace confirm {
       if (now - lastOled >= 200) {
         lastOled = now;
         oled.clearBuffer();
-        oTitle(title, 13);
+        drawTitle(title, 13);
         oled.setFont(u8g2_font_6x10_tr);
-        oCenter(subject, 26);
-        oCenter("YES: hold on RED", 40);
-        oCenter("NO: roll to an end", 51);
+        drawCentered(subject, 26);
+        drawCentered("YES: hold on RED", 40);
+        drawCentered("NO: roll to an end", 51);
         if (fill > 0.03f) { oled.drawFrame(14, 56, 100, 6); oled.drawBox(14, 56, (int)(100 * fill), 6); }
         oled.sendBuffer();
       }
@@ -148,9 +148,9 @@ namespace confirm {
     if (now - lastOled >= 250) {
       lastOled = now;
       oled.clearBuffer();
-      oTitle(title, 13);
+      drawTitle(title, 13);
       oled.setFont(u8g2_font_6x10_tr);
-      oCenter("hold on, in order:", 30);
+      drawCentered("hold on, in order:", 30);
       // the three names on one line; the ones already done are struck through
       char line[26]; snprintf(line, sizeof line, "%s, %s, %s", COLOR_NAME[order[0]], COLOR_NAME[order[1]], COLOR_NAME[order[2]]);
       int x = (128 - oled.getStrWidth(line)) / 2; if (x < 0) x = 0;
@@ -163,7 +163,7 @@ namespace confirm {
         if (k < 2) { oled.drawStr(x, 46, ","); x += oled.getStrWidth(", "); }
       }
       oled.setFont(u8g2_font_5x7_tr);
-      oCenter("a wrong color cancels", 61);
+      drawCentered("a wrong color cancels", 61);
       oled.sendBuffer();
     }
   }

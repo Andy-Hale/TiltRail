@@ -143,7 +143,7 @@ namespace simw {
 
   // one millisecond of sound (22.05 samples), rendered only while something is sounding
   void audioStepMs() {
-#if !DEVICE_G2
+#if HAS_SPEAKER
     if (!audioOn) return;
     uint32_t k = synth::kicks;
     if (k == audioKicksSeen && !audioRinging) { if (audioCapOn) { audioFrac += 22.05; int n = (int)audioFrac; audioFrac -= n; audioCap.insert(audioCap.end(), n, 0); } return; }
@@ -177,7 +177,7 @@ namespace simw {
       if (everyMs) everyMs();
       worldStepMs();
       elecStepMs();
-      if (samplerOn && !inSampler) { inSampler = true; samplerOnce(); inSampler = false; }
+      if (samplerOn && !inSampler) { inSampler = true; takeSample(); inSampler = false; }
       audioStepMs();
     }
     us = end;
@@ -186,27 +186,27 @@ namespace simw {
   double supplyMv() { return (!usb && vbat < 3.40) ? 3300 - (3.40 - vbat) * 1000 : 3300; }
   int analogMv(int pin) {
     double sum = rail.R8 + rail.Rr + rail.R9, sup = supplyMv(), v = 0;
-    if (pin == SENSE_TOP) {
+    if (pin == PIN_RAIL_TOP) {
       if (!sensePower) v = 0;
       else if (!rail.fitted) v = 3120;                                  // open rail: R8 pulls it to the ADC's ceiling
       else v = sup * (rail.Rr + rail.R9) / sum + nrand(2.5);
-    } else if (pin == SENSE) {
+    } else if (pin == PIN_WIPER) {
       if (!sensePower) v = 0;
       else if (ball.on && rail.fitted) v = vPick + nrand(3.0);
       else v = (vPick > 6 ? vPick : 3) + std::fabs(nrand(2.0));
-    } else if (pin == VBAT) v = vbat * 500 + nrand(2.0);
+    } else if (pin == PIN_BATTERY) v = vbat * 500 + nrand(2.0);
     if (v < 0) v = 0;
     if (v > 3150) v = 3150;
     return (int)(v + 0.5);
   }
   int digitalIn(int pin) {
-    if (pin == PGOOD_PIN) return usb ? LOW : HIGH;
-    if (pin == CHG_PIN) { if (chgFault) return ((us / 250000) & 1) ? LOW : HIGH; return (usb && chg) ? LOW : HIGH; }
+    if (pin == PIN_USB_POWER) return usb ? LOW : HIGH;
+    if (pin == PIN_CHARGING) { if (chgFault) return ((us / 250000) & 1) ? LOW : HIGH; return (usb && chg) ? LOW : HIGH; }
     return LOW;
   }
   void digitalOut(int pin, int v) {
-    if (pin == BOOST_EN) busLive = v;
-    if (pin == SENSE_EN) sensePower = (v == LOW);
+    if (pin == PIN_5V_ON) busLive = v;
+    if (pin == PIN_SENSOR_OFF) sensePower = (v == LOW);
   }
   void pinModeSet(int, int) {}
   void serialOut(const char* s) { serialLog += s; }
@@ -234,7 +234,7 @@ namespace simw {
     for (const char* p = s; *p; p++) if ((unsigned char)*p < 32 || (unsigned char)*p > 126) { note("non-ASCII text", s); break; }
     if (clipped) return;
     if (x < 0 || x + w > 128) { char b[160]; snprintf(b, sizeof b, "%s  [x=%d w=%d]", s, x, w); note("text off screen", b); }
-    if (attract::on && attract::scene == 4 && y > 64 && y < 82) return;   // the logo letters fall off the screen on purpose
+    if (idleScenes::on && idleScenes::scene == 4 && y > 64 && y < 82) return;   // the logo letters fall off the screen on purpose
     if (y < 6 || y > 64) { char b[160]; snprintf(b, sizeof b, "%s  [y=%d]", s, y); note("text off screen (y)", b); }
   }
 }
@@ -295,7 +295,7 @@ namespace sim {
     }
     uint64_t d = simw::us - t0; if (d > maxLoopUs) { maxLoopUs = d; maxLoopWhere = std::string(scrName((uint8_t)before)) + " -> " + scrName((uint8_t)scr); }
     loops++;
-    if (simw::busLive && batt::iLed > maxAmps) maxAmps = batt::iLed;
+    if (simw::busLive && battery::iLed > maxAmps) maxAmps = battery::iLed;
     if (perLoop) perLoop();
   }
   void run(uint32_t forMs) { uint64_t end = simw::us + (uint64_t)forMs * 1000; while (simw::us < end) oneLoop(); }
@@ -312,7 +312,7 @@ namespace sim {
   void goTo(double x) { player.seek = true; player.goal = x; }
   void tilt(double a) { player.seek = false; player.tilt = a; }
   void level() { player.seek = false; player.tilt = 0; }
-  double segCenter(int item, int count) { int a, b; menuSegment(item, count, a, b); return (a + b) / 2.0; }
+  double segCenter(int item, int count) { int a, b; itemLeds(item, count, a, b); return (a + b) / 2.0; }
   // roll to a menu item and wait for it to be picked; true if the screen then satisfies `after`
   // v9.2.0: where things are in Settings (6 items)
   const int SET_IN_MAIN = 2;                           // Settings is the main menu's third item

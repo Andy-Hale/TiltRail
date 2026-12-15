@@ -19,7 +19,7 @@
 //     99 % until the charger says it has finished (batt::pctShown).
 //   - CHG blinking about twice a second is the charger's fault signal: it is shown.
 //   - 30 minutes after the charge finishes the device sleeps with the screen off.
-namespace chargeui {
+namespace chargeScreen {
   const uint32_t FULL_SHOW_MS = 30UL * 60UL * 1000UL;
   const uint32_t LIVE_MS = 3UL * 60UL * 1000UL;
   const int16_t MOTION_LSB = 1300;         // about 80 mg on either IMU at +/-2 g
@@ -39,20 +39,20 @@ namespace chargeui {
   }
   void enter() {
     enterT = millis(); fullT0 = 0; lastImu = enterT; edgeT0 = enterT; edges = 0;
-    lastChg = chargingNow(); fault = false; haveBase = false;
+    lastChg = charging(); fault = false; haveBase = false;
     // after 5 idle minutes nobody is watching: straight to the dim screen
-    if (enterT - sleepmgr::lastAct >= sleepmgr::IDLE_MS) goRest(); else goLive(enterT);
+    if (enterT - autoSleep::lastAct >= autoSleep::IDLE_MS) goRest(); else goLive(enterT);
   }
   void wake() {
     oled.setContrast(OLED_CONTRAST);
     power::busOnNow();
-    sleepmgr::touch(millis());
+    autoSleep::touch(millis());
     goScreen(SCR_MENU);
   }
   int shownPct(int pct, bool chg) { return chg ? ((pct + 2) / 5 * 5 > 99 ? 99 : (pct + 2) / 5 * 5) : pct; }
-  void draw(uint32_t now) {
-    bool chg = chargingNow();
-    int pct = batt::pctShown();
+  void quickDraw(uint32_t now) {
+    bool chg = charging();
+    int pct = battery::pctShown();
     int dx = live ? 0 : (int)lroundf(6.0f * sinf(now / 47000.0f)), dy = live ? 0 : (int)lroundf(3.0f * sinf(now / 31000.0f));
     oled.clearBuffer();
     oled.setFont(u8g2_font_ncenB10_tr);
@@ -77,15 +77,15 @@ namespace chargeui {
     else if (pct >= 95) snprintf(b, sizeof b, "full");
     else snprintf(b, sizeof b, "%d%%", pct);
     oled.drawStr((128 - oled.getStrWidth(b)) / 2 + dx, (live ? 50 : 52) + dy, b);
-    if (live) { oled.setFont(u8g2_font_5x7_tr); oCenter("place the ball to play", 62); }
+    if (live) { oled.setFont(u8g2_font_5x7_tr); drawCentered("place the ball to play", 62); }
     oled.sendBuffer();
   }
   // the strips as a gauge: lit up to the level, with a light running up it while charging
   void drawStrip(uint32_t now) {
     strip.clear();
-    int pct = batt::pctShown();
+    int pct = battery::pctShown();
     if (pct >= 0 && !fault) {
-      bool chg = chargingNow();
+      bool chg = charging();
       float top = shownPct(pct, chg) * (NUM_LEDS - 1) / 100.0f;
       uint32_t col = pct < 20 ? 0xFF2000 : pct < 50 ? 0xFFA000 : 0x00FF40;
       float breathe = 0.5f + 0.5f * sinf(now * 0.0021f);
@@ -101,17 +101,17 @@ namespace chargeui {
     strip.show();
   }
   void tick(uint32_t now) {
-    if (!usbPresent()) {                    // unplugged
+    if (!usbConnected()) {                    // unplugged
       cue(CUE_UNPLUG);
-      if (!live && imu::addr) sleepmgr::sleepNow("idle - tilt to wake", true);   // nobody about: the normal sleep
+      if (!live && motionSensor::addr) autoSleep::sleepNow("idle - tilt to wake", true);   // nobody about: the normal sleep
       wake(); return;                       // somebody is here (or it can't sleep): back to the menu
     }
-    if (sleepmgr::lastAct > enterT + 300) { wake(); return; }     // the ball was placed or moved
+    if (autoSleep::lastAct > enterT + 300) { wake(); return; }     // the ball was placed or moved
     if (live && now - liveT0 >= LIVE_MS) goRest();
-    if (!live && imu::addr && now - lastImu >= 200) {             // picked up? show the level again
+    if (!live && motionSensor::addr && now - lastImu >= 200) {             // picked up? show the level again
       lastImu = now;
       int16_t a[3];
-      if (imu::readAccel(a)) {
+      if (motionSensor::readAccel(a)) {
         if (!haveBase) { if (now - enterT >= 1500) { memcpy(base, a, sizeof base); haveBase = true; } }
         else {
           bool moved = false;
@@ -121,7 +121,7 @@ namespace chargeui {
         }
       }
     }
-    bool chg = chargingNow();
+    bool chg = charging();
     if (chg != lastChg) {
       if (lastChg && !chg && !fault && now - edgeT0 > 1000 && edges == 0) cue(CUE_SUCCESS);   // the charge has finished
       lastChg = chg; edges++;
@@ -129,8 +129,8 @@ namespace chargeui {
     if (now - edgeT0 >= 3000) { if (edges >= 4) fault = true; edges = 0; edgeT0 = now; }
     if (chg || fault) fullT0 = 0;
     else if (!fullT0) fullT0 = now;
-    else if (now - fullT0 >= FULL_SHOW_MS && imu::addr) sleepmgr::sleepNow("charged - tilt to wake", true);
-    if (now - lastDraw >= (live ? 180u : 1000u) || !lastDraw) { lastDraw = now; draw(now); }
+    else if (now - fullT0 >= FULL_SHOW_MS && motionSensor::addr) autoSleep::sleepNow("charged - tilt to wake", true);
+    if (now - lastDraw >= (live ? 180u : 1000u) || !lastDraw) { lastDraw = now; quickDraw(now); }
     if (live && now - lastStrip >= 30) { lastStrip = now; drawStrip(now); }
   }
 }

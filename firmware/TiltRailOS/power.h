@@ -14,7 +14,7 @@
 //
 // Calibrate both constants from the bench: cfg.vbatCal against a meter,
 // cfg.rPack from the sag between a dark strip and a white one.
-namespace batt {
+namespace battery {
   float v = 0, vFilt = 0, iLed = 0, iBat = 0, vPin = 0, vRaw = 0;
   int   pct = -1;
   uint32_t lastT = 0, emptyT0 = 0;
@@ -43,13 +43,13 @@ namespace batt {
   void tick(uint32_t now) {
     if (now - lastT < 500) return;
     lastT = now;
-    vPin = vbatPinMv / 1000.0f;                            // v7.5.1: read by the sampler task
-    vRaw = vPin * cfg.vbatCal;                             // undo the divider
+    vPin = batteryPinMv / 1000.0f;                            // v7.5.1: read by the sampler task
+    vRaw = vPin * settings.batteryDivider;                             // undo the divider
     // 5 V-side amps: the lit pixels, plus every pixel's ~0.9 mA idle draw while the bus is on
-    iLed = busOn ? stripAmps() + NUM_LEDS * NUM_STRIPS * 0.0009f : 0.0f;       // (a dark rear strip still idles)
+    iLed = bus5V ? stripAmps() + NUM_LEDS * NUM_STRIPS * 0.0009f : 0.0f;       // (a dark rear strip still idles)
     // the boost turns each 5 V amp into more cell amps: I_bat = 5 V x I / (V_cell x 92%)
     iBat = iLed * 5.0f / ((vRaw > 2.8f ? vRaw : 2.8f) * 0.92f);
-    v = vRaw + iBat * (cfg.rPack / 1000.0f);               // add the IR drop back
+    v = vRaw + iBat * (settings.packMilliohms / 1000.0f);               // add the IR drop back
     valid = vRaw > 2.5f;
     if (!valid) { vFilt = 0; pct = -1; emptyT0 = 0; return; }
     if (vFilt < 1.0f) vFilt = v; else vFilt += 0.10f * (v - vFilt);
@@ -57,16 +57,16 @@ namespace batt {
 
     // v7.5.0 low battery: under 3.30 V cap the brightness, so a sagging cell keeps the
     // boost's input in range (back at 3.40 V). Under 3.00 V for 10 s, loop() shuts down.
-    bool lb = lowBatt ? (vFilt < 3.40f) : (vFilt < 3.30f);
-    if (lb != lowBatt) { lowBatt = lb; applyBrightness(); }
+    bool lb = batteryLow ? (vFilt < 3.40f) : (vFilt < 3.30f);
+    if (lb != batteryLow) { batteryLow = lb; applyBrightness(); }
     if (vFilt < 3.00f) { if (!emptyT0) emptyT0 = now; } else emptyT0 = 0;
   }
 }
 
 // ---- v8.0.0: the charger's two status lines, and a level that makes sense while charging ----
-bool usbPresent()  { return digitalRead(PGOOD_PIN) == LOW; }
-bool chargingNow() { return digitalRead(CHG_PIN) == LOW; }
-namespace batt {
+bool usbConnected()  { return digitalRead(PIN_USB_POWER) == LOW; }
+bool charging() { return digitalRead(PIN_CHARGING) == LOW; }
+namespace battery {
   // While charging, the charge current lifts the cell's terminal voltage (about 0.9 A x the
   // pack resistance in the constant-current stage, less and less in the 4.2 V stage), so the
   // plain reading runs high. Take that lift back off, and never show 100 % until the
@@ -74,8 +74,8 @@ namespace batt {
   const float CHARGE_A = 0.9f;
   int pctShown() {
     if (pct < 0) return -1;
-    if (!usbPresent() || !chargingNow()) return pct;
-    float lift = CHARGE_A * (cfg.rPack / 1000.0f);
+    if (!usbConnected() || !charging()) return pct;
+    float lift = CHARGE_A * (settings.packMilliohms / 1000.0f);
     if (vFilt > 4.15f) lift *= (4.20f - vFilt) / 0.05f;
     if (lift < 0) lift = 0;
     int p = socFromV(vFilt - lift);
@@ -88,9 +88,9 @@ namespace batt {
 // ============================================================================
 namespace power {
   void busOnNow() {
-    if (busOn) return;
+    if (bus5V) return;
     strip.clear();
-    digitalWrite(BOOST_EN, HIGH);
+    digitalWrite(PIN_5V_ON, HIGH);
     // A WS2812B can power up lit (seen on pixel 20). Send dark frames back to back - one
     // every ~1.6 ms - while the bus charges its ~3,000 uF (~15 ms), so such a pixel is
     // cleared within a couple of ms of it powering up. The 74AHCT125 runs from the same bus,
@@ -98,17 +98,17 @@ namespace power {
     // 3.3 V while its own supply is still rising.
     uint32_t t0 = millis();
     while (millis() - t0 < 100) strip.show();
-    busOn = true;
+    bus5V = true;
     applyVolume();
   }
   void busOff() {
-    if (!busOn) { digitalWrite(BOOST_EN, LOW); return; }     // v8.0.0: already off (the charge screen)
+    if (!bus5V) { digitalWrite(PIN_5V_ON, LOW); return; }     // v8.0.0: already off (the charge screen)
     strip.clear(); strip.show();          // dark first; the data lines then idle LOW
     ampEnable(false);
-#if DEVICE_G2
+#if !HAS_SPEAKER
     buzzOff();                            // v7.5.3: IO7 LOW before the buzzer's supply goes
 #endif
-    digitalWrite(BOOST_EN, LOW);
-    busOn = false;
+    digitalWrite(PIN_5V_ON, LOW);
+    bus5V = false;
   }
 }

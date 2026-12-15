@@ -23,11 +23,11 @@ void drawStyleIcon(uint8_t ps, int x, int y) {
 // ---- a game's opening card: its name, how to play in a few words, and the play style ----
 void introCard(const char* title, const char* how, uint8_t ps) {
   oled.clearBuffer();
-  oTitle(title, 14);
+  drawTitle(title, 14);
   oled.setFont(u8g2_font_6x10_tr);
-  char ln[3][26]; int n = oWrap(how, ln, ps == PS_NONE ? 3 : 2, 126);
+  char ln[3][26]; int n = wrapText(how, ln, ps == PS_NONE ? 3 : 2, 126);
   int y0 = (ps == PS_NONE) ? (n <= 1 ? 40 : n == 2 ? 34 : 30) : (n <= 1 ? 34 : 28);
-  for (int k = 0; k < n; k++) oCenter(ln[k], y0 + k * 12);
+  for (int k = 0; k < n; k++) drawCentered(ln[k], y0 + k * 12);
   if (ps != PS_NONE) {
     oled.setFont(u8g2_font_5x7_tr);
     int w = oled.getStrWidth(PS_LINE[ps]) + 23;
@@ -43,7 +43,7 @@ void introCard(const char* title, const char* how, uint8_t ps) {
 struct AgainPad { float c = 21; uint32_t holdT0 = 0; };
 AgainPad againPad;
 void againPlace() {
-  float p = present ? ballP : 21.0f;
+  float p = present ? ballPos : 21.0f;
   againPad.c = (p < 21.0f) ? p + 12.0f : p - 12.0f;
   if (againPad.c < 3) againPad.c = 3;
   if (againPad.c > NUM_LEDS - 4) againPad.c = NUM_LEDS - 4;

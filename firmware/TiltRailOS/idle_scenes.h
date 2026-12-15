@@ -8,7 +8,7 @@
 // It ends the moment a ball touches the rails. The idle timer is untouched: after
 // 5 minutes the device sleeps (or shows the charge screen) exactly as before.
 // The ghost lights a handful of pixels, where the old no-ball menu lit all 86.
-namespace attract {
+namespace idleScenes {
   const int NSCENE = 5;
   const float SCENE_S[NSCENE] = {5.6f, 5.2f, 5.6f, 5.2f, 6.0f};
   const char* const LINE[NSCENE] = {"put me on the rails!", "ready to roll?", "tilt to play", "roll with me", "drop the ball in!"};
@@ -16,7 +16,7 @@ namespace attract {
   uint32_t sceneT0, lastOled, lastStrip, nextTilt, nextSpark, sparkT0;
   float gp, gv, ga, sparkP, trail[NUM_LEDS];
 
-  void line(const char* s, int y) { oled.setFont(u8g2_font_6x10_tr); oCenter(s, y); }
+  void line(const char* s, int y) { oled.setFont(u8g2_font_6x10_tr); drawCentered(s, y); }
 
   void sceneDrop(float t) {               // a ball drops onto the rail, bounces, and rolls as the beam tips
     float s = t < 2.2f ? 0 : 0.12f * sinf((t - 2.2f) * 1.9f);
@@ -139,8 +139,8 @@ namespace attract {
     if (now - lastOled < (railsOdd ? 1000u : 66u)) return;
     lastOled = now;
     if (railsOdd) {                       // no rail module answers: say so instead of asking for the ball
-      if (rails::state == rails::ST_OPEN) oledMsg2("NO RAILS FOUND", "plug in a rail module, or check the R8/R9 jumpers");
-      else oledMsg2("RAIL SENSOR OFF", "rail A's top reads under 2 V");
+      if (rails::state == rails::ST_OPEN) showMessage("NO RAILS FOUND", "plug in a rail module, or check the R8/R9 jumpers");
+      else showMessage("RAIL SENSOR OFF", "rail A's top reads under 2 V");
       return;
     }
     float t = (now - sceneT0) / 1000.0f;

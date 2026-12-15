@@ -31,11 +31,11 @@
 // that is 160 mA through the coil for as long as it lasts, and the coil is rated for
 // 100 mA on average. Every tone ends at duty 0, which is a steady LOW.
 // ============================================================================
-uint32_t buzzOffAt = 0;
+uint32_t beepUntil = 0;
 const float BUZZ_PEAK_HZ = 2730.0f;      // where LS1 is loudest (README, "The buzzer")
 const float BUZZ_MID_HZ  = 760.0f;       // the game pitch that plays at BUZZ_PEAK_HZ
 const float BUZZ_SQUEEZE = 0.25f;        // buzzer octaves per game octave; 1.0 = true notes
-const uint16_t BUZZ_DUTY[VOL_STEPS] = {0, 20, 41, 123, 512};   // of 1024: Mute / Whisper 2 % / Quiet 4 % / Normal 12 % / Loud 50 %
+const uint16_t BUZZ_DUTY[VOLUME_STEPS] = {0, 20, 41, 123, 512};   // of 1024: Mute / Whisper 2 % / Quiet 4 % / Normal 12 % / Loud 50 %
 bool buzzReady = false;                  // the PWM channel is attached to IO7
 uint32_t buzzHz = 0;                     // what LS1 is playing now (0 = silent)
 uint16_t buzzDuty = 0;
@@ -48,55 +48,55 @@ uint32_t buzzPitch(uint16_t fq) {
   return (uint32_t)(hz + 0.5f);
 }
 
-void audioBegin() {
+void startSound() {
   // The amp is fitted but has nothing to drive: setup() left its SD pin LOW (shut down),
   // and its three I2S inputs are held LOW here instead of floating.
-  pinMode(I2S_BCLK, OUTPUT); digitalWrite(I2S_BCLK, LOW);
-  pinMode(I2S_LRC, OUTPUT);  digitalWrite(I2S_LRC, LOW);
-  pinMode(I2S_DOUT, OUTPUT); digitalWrite(I2S_DOUT, LOW);
+  pinMode(PIN_I2S_CLOCK, OUTPUT); digitalWrite(PIN_I2S_CLOCK, LOW);
+  pinMode(PIN_I2S_FRAME, OUTPUT);  digitalWrite(PIN_I2S_FRAME, LOW);
+  pinMode(PIN_I2S_DATA, OUTPUT); digitalWrite(PIN_I2S_DATA, LOW);
   // setup() calls this while the 5 V bus is still off, so LS1 has no supply whatever
   // IO7 does in the instant between these two lines.
-  buzzReady = ledcAttach(BUZZ, (uint32_t)BUZZ_PEAK_HZ, 10);   // 10-bit PWM on IO7
-  if (buzzReady) ledcWrite(BUZZ, 0);                          // duty 0: IO7 stays LOW until a tone
+  buzzReady = ledcAttach(PIN_BUZZER, (uint32_t)BUZZ_PEAK_HZ, 10);   // 10-bit PWM on IO7
+  if (buzzReady) ledcWrite(PIN_BUZZER, 0);                          // duty 0: IO7 stays LOW until a tone
   else {
-    pinMode(BUZZ, OUTPUT); digitalWrite(BUZZ, LOW);
+    pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, LOW);
     Serial.println("Buzzer PWM init failed - no sound");
   }
 }
 
 void buzzOff() {
-  buzzOffAt = 0;
-  if (buzzReady && buzzHz) ledcWrite(BUZZ, 0);   // duty 0: IO7 LOW, Q1 off, no coil current
+  beepUntil = 0;
+  if (buzzReady && buzzHz) ledcWrite(PIN_BUZZER, 0);   // duty 0: IO7 LOW, Q1 off, no coil current
   buzzHz = 0;
 }
-void buzz(uint16_t fq, uint16_t ms = 0) {
-  if (cfg.volume == 0 || fq == 0 || !busOn || !buzzReady) { buzzOff(); return; }
+void beep(uint16_t fq, uint16_t ms = 0) {
+  if (settings.volume == 0 || fq == 0 || !bus5V || !buzzReady) { buzzOff(); return; }
   uint32_t hz = buzzPitch(fq);
-  uint16_t duty = BUZZ_DUTY[volIdx()];
+  uint16_t duty = BUZZ_DUTY[volumeStep()];
   // Retune only for a step of 0.3 % or more, about the smallest the ear can tell: each
   // retune restarts the PWM timer, and Rainbow Play calls this 50 times a second.
   uint32_t step = hz > buzzHz ? hz - buzzHz : buzzHz - hz;
   if (!buzzHz || step * 300 >= buzzHz || duty != buzzDuty) {
-    ledcChangeFrequency(BUZZ, hz, 10);
-    ledcWrite(BUZZ, duty);
+    ledcChangeFrequency(PIN_BUZZER, hz, 10);
+    ledcWrite(PIN_BUZZER, duty);
     buzzHz = hz; buzzDuty = duty;
   }
-  buzzOffAt = ms ? millis() + ms : 0;
+  beepUntil = ms ? millis() + ms : 0;
 }
 // v8.0.0: an exact frequency, with the pulse width scaled by `gain` (Music: true notes,
 // and wider pulses for the notes LS1 plays more quietly). Never wider than 50 %.
-void noteHz(float hz, uint16_t ms, float gain) {
-  if (cfg.volume == 0 || hz < 20.0f || !busOn || !buzzReady) { buzzOff(); return; }
+void playNote(float hz, uint16_t ms, float gain) {
+  if (settings.volume == 0 || hz < 20.0f || !bus5V || !buzzReady) { buzzOff(); return; }
   if (hz < 300.0f) hz = 300.0f;
   if (hz > 6000.0f) hz = 6000.0f;
   uint32_t f = (uint32_t)(hz + 0.5f);
-  float d = BUZZ_DUTY[volIdx()] * gain;
+  float d = BUZZ_DUTY[volumeStep()] * gain;
   uint16_t duty = d > 512.0f ? 512 : d < 1.0f ? 1 : (uint16_t)d;
-  ledcChangeFrequency(BUZZ, f, 10);
-  ledcWrite(BUZZ, duty);
+  ledcChangeFrequency(PIN_BUZZER, f, 10);
+  ledcWrite(PIN_BUZZER, duty);
   buzzHz = f; buzzDuty = duty;
-  buzzOffAt = ms ? millis() + ms : 0;
+  beepUntil = ms ? millis() + ms : 0;
 }
 // No speaker on a G2: whatever is asked, the amp stays shut down (README: IO18 LOW
 // whenever audio is silent, and whenever the 5 V bus is off).
-void ampEnable(bool) { pinMode(AMP_SD, OUTPUT); digitalWrite(AMP_SD, LOW); }
+void ampEnable(bool) { pinMode(PIN_AMP, OUTPUT); digitalWrite(PIN_AMP, LOW); }

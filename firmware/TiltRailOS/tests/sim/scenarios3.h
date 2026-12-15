@@ -7,10 +7,10 @@ struct RollMeasure { double errLeft, errRight, sdLeft, contactPct, score; };
 // to the right (tail side) of the ball.
 static RollMeasure measureRolling(int passes = 6) {
   double sL = 0, s2L = 0, nL = 0, sR = 0, nR = 0;
-  uint32_t g0 = gapSamples, r0 = ringN, rs0 = rollSamples, rb0 = rollBad;
+  uint32_t g0 = gapSamples, r0 = samplesTaken, rs0 = rollSamples, rb0 = rollBad;
   perLoop = [&] {
     if (!present || std::fabs(ball.v) < 3.0) return;
-    double e = ballP - ball.x;
+    double e = ballPos - ball.x;
     if (ball.x < 12) { sL += e; s2L += e * e; nL++; } else if (ball.x > 30) { sR += e; nR++; }
   };
   for (int k = 0; k < passes; k++) { goTo(k % 2 ? 2.0 : 40.0); run(3200); }
@@ -18,7 +18,7 @@ static RollMeasure measureRolling(int passes = 6) {
   RollMeasure m;
   m.errLeft = nL ? sL / nL : 0; m.errRight = nR ? sR / nR : 0;
   m.sdLeft = nL ? std::sqrt(std::max(0.0, s2L / nL - m.errLeft * m.errLeft)) : 0;
-  m.contactPct = 100.0 * (1.0 - (double)(gapSamples - g0) / (double)(ringN - r0));
+  m.contactPct = 100.0 * (1.0 - (double)(gapSamples - g0) / (double)(samplesTaken - r0));
   m.score = contactScore(rollSamples - rs0, rollBad - rb0);
   return m;
 }
@@ -60,8 +60,8 @@ static void sc_dirty_rails() {
   check(ok == 6, "the head-end menu item can be picked on dirty rails");
   // the at-rest reading comes back to the ball
   goTo(6); run(1500); level(); run(6000);
-  printf("    dirty rails, ball left to rest near LED 6: the reading is %+.2f LED from it\n", ballP - ball.x);
-  check(std::fabs(ballP - ball.x) < 1.6, "at rest the reading returns to the ball");
+  printf("    dirty rails, ball left to rest near LED 6: the reading is %+.2f LED from it\n", ballPos - ball.x);
+  check(std::fabs(ballPos - ball.x) < 1.6, "at rest the reading returns to the ball");
   simw::rail.dirt = 0;
 }
 
@@ -71,10 +71,10 @@ static void runRailCheck(double dirt) {
   check(pick(1, 6, [] { return scr == SCR_RAILCHECK; }), "Rail Check");
   simw::rail.dirt = dirt;
   perLoop = [] {
-    using namespace railcheck;
+    using namespace railCheck;
     if (st == ALIGN || st == COUNT) goTo(startP()); else if (st == PASS) goTo(pacer + (fwd ? 2.0 : -2.0));
   };
-  check(runUntil([] { return railcheck::st == railcheck::RESULT; }, 120000), "four passes finish");
+  check(runUntil([] { return railCheck::st == railCheck::RESULT; }, 120000), "four passes finish");
   perLoop = nullptr;
 }
 static void sc_contact_tools() {
@@ -85,27 +85,27 @@ static void sc_contact_tools() {
   // clean rails
   runRailCheck(0);
   run(300); snap("rail check result: clean rails");
-  printf("    Rail Check, clean rails: contact score %.1f %%\n", railcheck::score);
-  check(railcheck::score >= CONTACT_GOOD && drewText("rails clean"), "clean rails: Rail Check says so");
+  printf("    Rail Check, clean rails: contact score %.1f %%\n", railCheck::score);
+  check(railCheck::score >= CONTACT_GOOD && drewText("rails clean"), "clean rails: Rail Check says so");
   check(runUntil([] { return scr == SCR_TOOLS; }, 17000), "back in Tools");
   // dirty rails
   runRailCheck(1.0);
   run(300); snap("rail check result: dirty rails");
-  printf("    Rail Check, dirty rails: contact score %.1f %%\n", railcheck::score);
-  check(railcheck::score < CONTACT_FAIR && drewText("wipe the rails"), "dirty rails: Rail Check says to wipe them");
+  printf("    Rail Check, dirty rails: contact score %.1f %%\n", railCheck::score);
+  check(railCheck::score < CONTACT_FAIR && drewText("wipe the rails"), "dirty rails: Rail Check says to wipe them");
   check(simw::serialLog.find(">> Rail Check: contact score") != std::string::npos, "and prints the score on the console");
   check(runUntil([] { return scr == SCR_TOOLS; }, 17000), "back in Tools");
   // the Contact Meter
   check(pick(2, 6, [] { return scr == SCR_METER; }), "Contact Meter opens");
   run(600); snap("contact meter: before rolling");
   for (int k = 0; k < 4; k++) { goTo(k % 2 ? 4.0 : 38.0); run(2500); if (k == 1) snap("contact meter: dirty rails"); }
-  printf("    Contact Meter, dirty rails: shows %.0f %%\n", meter::shown);
-  check(meter::any && meter::shown < CONTACT_FAIR && drewText("wipe rails and ball"), "dirty rails: the meter reads low and says to wipe");
+  printf("    Contact Meter, dirty rails: shows %.0f %%\n", contactMeter::shown);
+  check(contactMeter::any && contactMeter::shown < CONTACT_FAIR && drewText("wipe rails and ball"), "dirty rails: the meter reads low and says to wipe");
   simw::rail.dirt = 0;
   for (int k = 0; k < 4; k++) { goTo(k % 2 ? 4.0 : 38.0); run(2500); }
   snap("contact meter: clean rails");
-  printf("    Contact Meter, clean rails: shows %.0f %%\n", meter::shown);
-  check(meter::shown >= CONTACT_GOOD, "clean rails: the meter reads clean within a few rolls");
+  printf("    Contact Meter, clean rails: shows %.0f %%\n", contactMeter::shown);
+  check(contactMeter::shown >= CONTACT_GOOD, "clean rails: the meter reads clean within a few rolls");
   lift(); check(runUntil([] { return scr == SCR_MENU; }, 6000), "lifting the ball leaves the meter");
 }
 
@@ -118,7 +118,7 @@ static void sc_menu_keep() {
     goTo(segCenter(2, N_GAMES)); runUntil([] { return ls.hover == 2 && !ls.graceUntil; }, 4000);
     uint32_t t0 = millis(); run(1200);
     flicked = false; perLoop = [] { if (ls.hover == 3) flicked = true; };
-    float keepCal = calA; calA += 900; run(awayMs); calA = keepCal;      // (reads about 6 LEDs toward the tail: the next item)
+    float keepCal = leftEnd; leftEnd += 900; run(awayMs); leftEnd = keepCal;      // (reads about 6 LEDs toward the tail: the next item)
     runUntil([] { return scr != SCR_GAMES; }, 9000);
     perLoop = nullptr;
     return millis() - t0;

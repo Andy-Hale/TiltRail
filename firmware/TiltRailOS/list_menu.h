@@ -25,7 +25,7 @@ MenuTopFn  menuTop  = nullptr;
 uint32_t   menuDwellMs = MENU_DWELL_MS;
 struct ListState { int hover = -1; uint32_t dwellT0 = 0, graceUntil = 0; float entryP = 0; bool fresh = true;
                    int keepItem = -1; uint32_t keepMs = 0, keepUntil = 0; } ls;
-void listReset() {
+void restartList() {
   ls.hover = -1; ls.dwellT0 = 0; ls.graceUntil = 0; ls.fresh = true; ls.keepItem = -1;
   menuIcon = nullptr; menuTop = nullptr; menuDwellMs = MENU_DWELL_MS;
 }
@@ -41,18 +41,18 @@ int hoverWithHyst(int cur, float span, int count) {
   // unrounded i * span. With 8 items the two differed by up to 0.9 LED, so the item shown
   // could be the neighbor of the segment under the ball.
   int raw = 0;
-  for (int i = 1; i < count; i++) if (uiP >= (float)((int)(i * span)) - 0.5f) raw = i;
+  for (int i = 1; i < count; i++) if (menuPos >= (float)((int)(i * span)) - 0.5f) raw = i;
   if (cur < 0 || raw == cur) return raw;
   if (abs(raw - cur) >= 2) return raw;                    // deliberate jump: accept
   float hyst = MENU_HYST_LEDS;
   if (hyst > 0.30f * span) hyst = 0.30f * span;
-  if (raw > cur && uiP - ((float)((int)((cur + 1) * span)) - 0.5f) < hyst) return cur;
-  if (raw < cur && ((float)((int)(cur * span)) - 0.5f) - uiP < hyst) return cur;
+  if (raw > cur && menuPos - ((float)((int)((cur + 1) * span)) - 0.5f) < hyst) return cur;
+  if (raw < cur && ((float)((int)(cur * span)) - 0.5f) - menuPos < hyst) return cur;
   return raw;
 }
 
 // one item's LED segment: first and last LED
-void menuSegment(int it, int count, int& a, int& b) {
+void itemLeds(int it, int count, int& a, int& b) {
   float span = (float)NUM_LEDS / count;
   a = (int)(it * span); b = (int)((it + 1) * span) - 1;
   if (it == count - 1) b = NUM_LEDS - 1;
@@ -74,7 +74,7 @@ int listMenu(uint32_t now, const char* title, const char* const* items, int coun
   float span = (float)NUM_LEDS / count;
   if (ls.fresh) {
     ls.fresh = false;
-    if (present) { ls.graceUntil = now + MENU_GRACE_MS; ls.entryP = uiP; }
+    if (present) { ls.graceUntil = now + MENU_GRACE_MS; ls.entryP = menuPos; }
   }
   int hover = hoverWithHyst(ls.hover, span, count);
 
@@ -94,7 +94,7 @@ int listMenu(uint32_t now, const char* title, const char* const* items, int coun
     if (hover >= 0) cueRate(CUE_HOVER, 0.84f + 0.045f * hover, 500 + hover * 60, 18);
   }
   if (ls.graceUntil) {
-    if (!present || fabsf(uiP - ls.entryP) > 1.0f) { ls.graceUntil = 0; ls.dwellT0 = now; }
+    if (!present || fabsf(menuPos - ls.entryP) > 1.0f) { ls.graceUntil = 0; ls.dwellT0 = now; }
     else if (now >= ls.graceUntil) { ls.dwellT0 = ls.graceUntil; ls.graceUntil = 0; }
   }
   float frac = (hover >= 0 && present && !ls.graceUntil) ? (float)(now - ls.dwellT0) / menuDwellMs : 0;
@@ -110,7 +110,7 @@ int listMenu(uint32_t now, const char* title, const char* const* items, int coun
     // LEDs: item segments, hovered glows with dwell fill
     strip.clear();
     for (int it = 0; it < count; it++) {
-      int a, b; menuSegment(it, count, a, b);
+      int a, b; itemLeds(it, count, a, b);
       uint16_t hue = (uint16_t)((uint32_t)it * 54613UL / (count > 1 ? count - 1 : 1));
       // v8.0.0: the other items were 25, which gamma and the brightness scale turned into 0
       // (black) at every brightness setting. 80 gives 1 at Night .. 6 at Blazing, and the
@@ -128,7 +128,7 @@ int listMenu(uint32_t now, const char* title, const char* const* items, int coun
     if (!top || !top[0]) top = title;
     oled.setFont(u8g2_font_6x10_tr);
     if (oled.getStrWidth(top) > 126) oled.setFont(u8g2_font_5x7_tr);
-    oCenter(top, 10);
+    drawCentered(top, 10);
     if (hover >= 0) {
       const char* name = items[hover];
       bool icon = (menuIcon != nullptr);
@@ -158,11 +158,11 @@ int listMenu(uint32_t now, const char* title, const char* const* items, int coun
       }
     } else {
       oled.setFont(u8g2_font_ncenB10_tr);
-      oCenter("place the ball", 34);
+      drawCentered("place the ball", 34);
     }
     oled.sendBuffer();
   }
 
-  if (hover >= 0 && present && frac >= 1.0f) { jingleUp(); int picked = hover; listReset(); return picked; }
+  if (hover >= 0 && present && frac >= 1.0f) { jingleUp(); int picked = hover; restartList(); return picked; }
   return -1;
 }

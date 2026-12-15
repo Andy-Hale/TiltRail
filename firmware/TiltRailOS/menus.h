@@ -58,20 +58,20 @@ void mainIcon(int item, int x, int y) {
 // which: 0 Lumen Chase, 1 Lava, 2 Tracer, 3 Music, 4 Summit Putt, 5 Recall, 6 all of them
 void resetScores(int which) {
   const int ALL = 6;
-  if (which == 0 || which == ALL) chase::resetHigh();
-  if (which == 1 || which == ALL) scoreDel("lava2");
-  if (which == 2 || which == ALL) scoreDel("tracer");
+  if (which == 0 || which == ALL) lumenChase::resetHigh();
+  if (which == 1 || which == ALL) eraseBestScore("lava2");
+  if (which == 2 || which == ALL) eraseBestScore("tracer");
   if (which == 3 || which == ALL) music::resetBests();
-  if (which == 4 || which == ALL) scoreDel("summit");
-  if (which == 5 || which == ALL) scoreDel("recall");
+  if (which == 4 || which == ALL) eraseBestScore("summit");
+  if (which == 5 || which == ALL) eraseBestScore("recall");
 }
 
 // small status marks for the top corners: USB power at the right, low battery at the left
 void drawBadges() {
-  if (usbPresent()) {                      // a plug
+  if (usbConnected()) {                      // a plug
     oled.drawBox(120, 2, 5, 5); oled.drawVLine(121, 0, 2); oled.drawVLine(123, 0, 2); oled.drawVLine(122, 7, 2);
   }
-  if (lowBatt) {                           // an empty battery
+  if (batteryLow) {                           // an empty battery
     oled.drawFrame(0, 1, 11, 6); oled.drawVLine(11, 3, 2); oled.drawVLine(2, 3, 2);
   }
 }
