@@ -1,49 +1,59 @@
 # TiltRail OS simulator
 
-Runs the real firmware on a computer. The simulator supplies what is missing: the rails, the steel ball, a player's hands, the battery, the charger and the clock. The screen is drawn by the real U8g2 library, so text position is exact.
+Runs the real firmware on a computer, with a pretend TiltRail around it: the rails, the steel ball, a player's hands, the battery, the charger and the clock. The display is drawn by the real U8g2 library, so every text is where it is on the device.
 
 ## Run it
 
-You need arduino-cli with the esp32 core and the U8g2 library, a C++ compiler and python3. A Mac or Linux will do.
+You need arduino-cli with the U8g2 library, a C++ compiler and python3. A Mac or Linux will do.
 
 ```
-./build.sh e2                          # compile the E2's firmware for this computer
-./run.sh e2                            # play every scenario (about 4 minutes)
-./run.sh e2 recall                     # play one scenario
-build/sim_e2                           # list the scenarios
-python3 sheet.py build/out_e2 recall   # one picture with every screen of that scenario (needs Pillow)
+./build.sh                  # compile the E2's firmware for this computer
+./run.sh e2                 # play every scenario (a few minutes)
+./run.sh e2 recall          # play one
+build/sim_e2                # list them
 ```
 
-Use `g2` for the G2 and `s3` for a bare board on the bench.
+For the G2, use `./build.sh g2` and `./run.sh g2`. `s3` is the bare board on a workbench.
+
+Then open `build/out_e2/index.html`: it shows every screen the scenarios stopped at. The E2's sounds are there as WAV files.
 
 ## Read the result
 
-Each scenario prints one line:
+Each scenario prints a line like this:
 
 ```
-lava_good: 2713 checks, 0 failed, 0 findings | ...
+recall: 36 checks, 0 failed, 0 findings | ...
 ```
 
-- **failed:** something a scenario expects did not happen.
-- **findings:** text runs off the screen, or a shape has no size.
+- **failed:** something the scenario expects didn't happen.
+- **findings:** mistakes that every scenario watches for, such as text that runs off the display, or a `loop()` so slow that the game stands still.
 
 ## Write a scenario
 
-A scenario is a short function that plays like a person and checks what happens:
+A scenario plays like a person and checks what happens:
 
 ```cpp
-static void sc_chase() {
-  bootCalibrated(21);                                  // start up with the ball on LED 21
-  check(openGame(0, SCR_CHASE), "Lumen Chase opens");  // roll to it in the menus
+SCENARIO(chase) {
+  bootCalibrated(21);                                  // start with the ball on LED 21
+  check(openGame(LUMEN_CHASE), "Lumen Chase opens");   // roll to it in the menus
   ...
 }
 ```
 
-Add it to the list in `more_scenarios.inc`. `sim_core.h` holds the world and the player (`place`, `lift`, `tilt`, `goTo`, `run`, `runUntil`, `snap`).
+Put it in the `test_*.h` file it fits. `player.h` has the functions to play with: `place`, `lift`, `tilt`, `goTo`, `pick`, `run`, `runUntil`, `drew` and `snap`.
 
-## What is pretend
+## The files
 
-- **Dirty rails:** `simw::rail.dirt` goes from 0 (clean) to 1 (the first G2 before its first alcohol wipe). The numbers come from that one device, so they are a guide.
-- **Updates and Score Sync:** the scenario supplies GitHub's and the leaderboard's answers (`simw::manifest`, `simw::postAnswer`, `simw::boardsText`). Downloading, checking and signing are not run here.
-- **Sound:** the `sounds` scenario saves each of the E2's sounds as a WAV file. The real speaker plays the low notes more softly.
-- **Not modeled:** LED brightness, WiFi and the charger chip. The simulated player is also steadier than a person.
+| File | What it holds |
+|---|---|
+| `world.h` | The pretend TiltRail and its clock. The [web version](../../web) uses it too |
+| `mock/` | Stand-ins for the Arduino and ESP32 libraries |
+| `player.h` | Plays the firmware, checks it, takes pictures |
+| `test_*.h` | The scenarios |
+
+## What it can't tell you
+
+- **WiFi, updates, Score Sync:** the scenarios set the answers of GitHub and the leaderboard (`world::manifest`, `world::postAnswer`, `world::boardsText`). Downloading and signing are not run here. `tests/crypto` checks the signatures.
+- **Dirty rails:** `world::rail.dirt` goes from 0 (clean) to 1 (the first G2 before its first wipe with alcohol). The numbers come from that one device.
+- **Real hands:** the simulated player is steadier than a person.
+- **Brightness, heat and loudness** need the real device.

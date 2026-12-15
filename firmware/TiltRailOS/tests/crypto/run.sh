@@ -1,14 +1,14 @@
 #!/bin/bash
 # Checks the firmware's real Score Sync signing code against the relay.
 #
-# The simulator can not run the signing code (it needs the mbedtls library), so this test
-# cuts it out of the firmware (the lines between ">>> SYNC CRYPTO" and "<<< SYNC CRYPTO"),
-# builds it on a computer with mbedtls, signs the text of a request that the simulator's
-# firmware built, and sends the result to the relay's own code (run with Node, GitHub replaced).
+# The simulator can't run the signing code, because it needs the mbedtls library. So this test cuts it
+# out of internet.h (the lines between ">>> SYNC CRYPTO" and "<<< SYNC CRYPTO"), builds it with mbedtls,
+# signs a request that the firmware wrote in the simulator, and hands it to the relay's own code (run
+# with Node, and with a pretend GitHub).
 #
 #   usage: tests/crypto/run.sh <mbedtls source folder, built with "make lib"> <TiltRail-scores/relay/src/index.js> <simulator output folder>
-#   e.g.   tests/crypto/run.sh ~/mbedtls ~/TiltRail-scores/relay/src/index.js tests/sim/out_e2
-# The simulator's "score_sync" scenario must have run: it writes sync_post_body.json and sync_post_signed.txt.
+#   e.g.   tests/crypto/run.sh ~/mbedtls ~/TiltRail-scores/relay/src/index.js tests/sim/build/out_e2
+# The scenario "score_sync" must have been played: it writes sync_post_body.json and sync_post_signed.txt.
 # Needs g++, Node 20 or newer, and mbedtls 3.6 (git clone -b v3.6.4 --recurse-submodules https://github.com/Mbed-TLS/mbedtls; make lib).
 set -e
 MBED=$(realpath "$1"); RELAY=$(realpath "$2"); OUT=$(realpath "$3")

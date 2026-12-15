@@ -1,7 +1,7 @@
 // Made by the relay itself (relay/src/index.js in the repo TiltRail-scores: serialize()), so the
-// simulator reads exactly the layout the relay writes. @MINE@ and @OTHER@ stand for the rails
-// (g2 or bench); the scenario fills them in. To make it again: see the comment in scenarios5.h.
-static const char* const SCORES_FIXTURE = R"FIX({
+// tests read exactly the layout that it writes. @MINE@ and @OTHER@ stand for the rails (g2 or bench).
+// The scenario fills them in.
+const char* const SAMPLE_SCORES = R"FIX({
 "v":1,
 "updated":"2026-12-11T10:05:00Z",
 "banned":[],

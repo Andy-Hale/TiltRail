@@ -1,26 +1,44 @@
+// The I2C bus, with a motion sensor on it (an LSM6DS3 at address 0x6A). The display has its own way: U8g2lib.h.
 #pragma once
 #include "Arduino.h"
-// One I2C device can be present: an LSM6DS3 at 0x6A (when simw::imuFitted). The OLED's own
-// traffic doesn't come through here in the simulator.
-namespace simw { extern bool imuFitted; extern int16_t accel[3]; extern uint8_t imuReg[128]; }
+
+namespace world {
+  extern bool imuFitted;
+  extern int16_t accel[3];
+  extern uint8_t imuReg[128];
+}
+
 class TwoWire {
-  uint8_t addr = 0, reg = 0; int nwr = 0; uint8_t rd[8]; int rdN = 0, rdI = 0;
+  uint8_t address = 0, reg = 0;
+  int written = 0;
+  uint8_t answer[8];
+  int answerSize = 0, answerRead = 0;
+
+  static bool isThere(int address) { return address == 0x6A && world::imuFitted; }
+  static uint8_t valueOf(uint8_t reg) {
+    if (reg == 0x0F) return 0x6A;             // "who am I"
+    if (reg < 0x28 || reg > 0x2D) return world::imuReg[reg];
+    int16_t accel = world::accel[(reg - 0x28) / 2];
+    return (uint8_t)(reg & 1 ? accel >> 8 : accel & 0xFF);
+  }
+
 public:
   void begin(int, int) {}
-  void beginTransmission(uint8_t a) { addr = a; nwr = 0; }
-  size_t write(uint8_t v) { if (nwr == 0) reg = v; else if (addr == 0x6A && simw::imuFitted) simw::imuReg[(reg + nwr - 1) & 127] = v; nwr++; return 1; }
-  uint8_t endTransmission(bool = true) { return (addr == 0x6A && simw::imuFitted) ? 0 : 2; }
-  uint8_t requestFrom(int a, int n) {
-    if (!(a == 0x6A && simw::imuFitted)) return 0;
-    rdN = n; rdI = 0;
-    for (int i = 0; i < n && i < 8; i++) {
-      uint8_t r = (reg + i) & 127, v = simw::imuReg[r];
-      if (r == 0x0F) v = 0x6A;                                   // WHO_AM_I
-      if (r >= 0x28 && r <= 0x2D) { int k = (r - 0x28) / 2; v = ((r - 0x28) & 1) ? (uint8_t)(simw::accel[k] >> 8) : (uint8_t)(simw::accel[k] & 0xFF); }
-      rd[i] = v;
-    }
-    return (uint8_t)n;
+  void beginTransmission(uint8_t to) { address = to; written = 0; }
+  size_t write(uint8_t value) {
+    if (written == 0) reg = value;
+    else if (isThere(address)) world::imuReg[(reg + written - 1) & 127] = value;
+    written++;
+    return 1;
   }
-  int read() { return rdI < rdN ? rd[rdI++] : -1; }
+  uint8_t endTransmission(bool = true) { return isThere(address) ? 0 : 2; }
+  uint8_t requestFrom(int from, int count) {
+    if (!isThere(from)) return 0;
+    answerSize = min(count, (int)sizeof answer);
+    answerRead = 0;
+    for (int i = 0; i < answerSize; i++) answer[i] = valueOf((reg + i) & 127);
+    return (uint8_t)count;
+  }
+  int read() { return answerRead < answerSize ? answer[answerRead++] : -1; }
 };
 extern TwoWire Wire;

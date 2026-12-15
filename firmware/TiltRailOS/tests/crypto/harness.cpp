@@ -1,4 +1,4 @@
-// Builds the firmware's own Score Sync signing code (cut out of TiltRailOS.ino into gen.inc)
+// Builds the firmware's own Score Sync signing code (cut out of internet.h into gen.inc)
 // on a computer, with the mbedtls library, and signs one text. See run.sh.
 #include <cstdio>
 #include <cstring>

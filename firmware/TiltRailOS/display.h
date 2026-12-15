@@ -29,11 +29,6 @@ const uint8_t* const FONT_SMALL  = u8g2_font_5x7_tr;         // 25 letters on a 
 const uint8_t* const FONT_NUMBER = u8g2_font_10x20_tr;
 const uint8_t* const FONT_DIGITS = u8g2_font_logisoso24_tn;  // very big digits, no letters
 
-// The simulator (tests/sim) sets this to list every text that doesn't fit.
-#ifndef SIM_NOTE
-#define SIM_NOTE(problem, text)
-#endif
-
 void drawCentered(const char* text, int y) {
   oled.drawStr(max((128 - oled.getStrWidth(text)) / 2, 0), y, text);
 }
@@ -87,7 +82,7 @@ int wrapText(const char* text, char lines[][LINE_SIZE], int maxLines, int width)
     line[0] = 0;
   }
   while (*rest == ' ') rest++;
-  if (*rest || line[0]) { SIM_NOTE("text cut", text); }
+  if (*rest || line[0]) Serial.printf("Too long for the display: %s\n", text);
   return count;
 }
 

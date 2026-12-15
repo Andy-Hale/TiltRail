@@ -41,7 +41,7 @@ String jsonValue(const String& json, const char* key) {
   return end > at ? json.substring(at, end) : String("");
 }
 
-#ifdef TILTRAIL_SIM
+#ifdef SIMULATOR
 #include "tests/sim/mock/internet.h"          // the simulator has a pretend internet
 #else
 
