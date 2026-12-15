@@ -1,336 +1,346 @@
+// Score Sync: sends this device's best scores to the public leaderboard.
+//
+// They go to a small server (a Cloudflare Worker). It checks them and writes them to the file
+// docs/scores.json on github.com/Andy-Hale/TiltRail-scores, where the source of the server is
+// too, in relay/src/index.js. Both sides have to agree on three things: the ids and limits in
+// BOARDS, the text that is signed (signedText), and the layout of scores.json (leaderboard.h).
+//
+// It is off until the owner turns it on and chooses a tag of three letters. The device makes a
+// key pair of its own and signs what it sends, so nobody else can change its scores.
 #pragma once
+#include "games.h"
+#include "internet.h"
+#include "text_entry.h"
+#include "wifi_setup.h"
 
-// ============================================================================
-// SCORE SYNC (v9.1.0) - Settings > Online > Score Sync
-// ============================================================================
-// Sends this device's best scores to the public leaderboard, and shows the leaderboard.
-//
-//   device --POST SYNC_RELAY--> the relay (a Cloudflare Worker) --> docs/scores.json in the
-//   GitHub repo Andy-Hale/TiltRail-scores  <--GET SYNC_BOARDS-- device, and the web page
-//
-// The relay's source is in that repo (relay/src/index.js). The two sides must agree on:
-//   - the game ids, rules numbers and limits (GAMES below = GAMES in the relay);
-//   - the text that is signed (message(), = messageOf in the relay);
-//   - the layout of scores.json, one entry on each line (readBoards() = serialize in the relay).
-// OFF by default. Nothing is sent before the owner turns it on and picks a tag.
-// A score is sent once: `sent` remembers what the relay has for each game.
-#define SYNC_RELAY  "https://tiltrail-scores.tiltrail.workers.dev/v1/score"
-#define SYNC_BOARDS "https://raw.githubusercontent.com/Andy-Hale/TiltRail-scores/main/docs/scores.json"
-#if HANDHELD
-#define SYNC_GEOM "g2"             // rails of one length share a board: the G2 and the E2
-#else
-#define SYNC_GEOM "bench"
-#endif
-#if DEVICE == DEV_G2
-#define SYNC_HW "G2"
-#elif DEVICE == DEV_E2
-#define SYNC_HW "E2"
-#else
-#define SYNC_HW "BENCH"
-#endif
+#define SCORE_SERVER "https://tiltrail-scores.tiltrail.workers.dev/v1/score"
+
+// Only rails of the same length share a leaderboard.
+#define RAILS_NAME    (HANDHELD ? "g2" : "bench")
+#define HARDWARE_NAME (DEVICE == DEV_G2 ? "G2" : DEVICE == DEV_E2 ? "E2" : "BENCH")
+
 namespace scoreSync {
-  struct Game { const char* id; const char* title; uint8_t rules; bool lower; int lo, hi; bool tenths; };
-  const int NG = 11;
-  const Game GAMES[NG] = {
-    {"chase",  "LUMEN CHASE", 1, false, 1, 99999, false},
-    {"lava",   "LAVA",        1, false, 1, 99999, false},
-    {"recall", "RECALL",      1, false, 1, 999,   false},
-    {"summit", "SUMMIT PUTT", 1, true,  9, 98,    false},
-    {"tracer", "TRACER",      1, false, 1, 99999, false},
-    {"along0", "ALONG: Hot Cross Buns", 1, true, 20, 9999, true},
-    {"along1", "ALONG: Mary's Lamb",    1, true, 20, 9999, true},
-    {"along2", "ALONG: Twinkle",        1, true, 20, 9999, true},
-    {"along3", "ALONG: Ode to Joy",     1, true, 20, 9999, true},
-    {"along4", "ALONG: London Bridge",  1, true, 20, 9999, true},
-    {"along5", "ALONG: Jingle Bells",   1, true, 20, 9999, true}};
-  // this device's best in game g, or 0 when there is none
-  int localBest(int g) {
-    switch (g) {
-      case 0: return lumenChase::high;
-      case 1: return bestScore("lava2", 0);
-      case 2: return bestScore("recall", 0);
-      case 3: { int v = bestScore("summit", 99); return v >= 99 ? 0 : v; }
-      case 4: return bestScore("tracer", 0);
-      default: return music::bestGet(music::MD_ALONG, g - 5);
-    }
-  }
-  void fmtScore(char* out, size_t n, int g, int v) {
-    if (GAMES[g].tenths) snprintf(out, n, "%d.%d s", v / 10, v % 10); else snprintf(out, n, "%d", v);
-  }
+  struct Board {
+    const char* id;                           // the server's name for it
+    const char* title;
+    int (*best)();                            // this device's best score, 0 = none yet
+    int lowest, highest;                      // scores outside of these are refused
+    bool lowerIsBetter;
+    bool isTime;                              // in tenths of a second
+    int rules = 1;                            // goes up when the game changes so much that old scores don't compare
+  };
+  const Board BOARDS[] = {
+    {"chase",  "LUMEN CHASE", lumenChase::best, 1, 99999, false, false},
+    {"lava",   "LAVA",        lava::best,       1, 99999, false, false},
+    {"recall", "RECALL",      recall::best,     1, 999,   false, false},
+    {"summit", "SUMMIT PUTT", summitPutt::best, 9, 98,    true,  false},
+    {"tracer", "TRACER",      tracer::best,     1, 99999, false, false},
+    {"along0", "ALONG: Hot Cross Buns", [] { return music::bestTime(0); }, 20, 9999, true, true},
+    {"along1", "ALONG: Mary's Lamb",    [] { return music::bestTime(1); }, 20, 9999, true, true},
+    {"along2", "ALONG: Twinkle",        [] { return music::bestTime(2); }, 20, 9999, true, true},
+    {"along3", "ALONG: Ode to Joy",     [] { return music::bestTime(3); }, 20, 9999, true, true},
+    {"along4", "ALONG: London Bridge",  [] { return music::bestTime(4); }, 20, 9999, true, true},
+    {"along5", "ALONG: Jingle Bells",   [] { return music::bestTime(5); }, 20, 9999, true, true}
+  };
+  const int BOARD_COUNT = sizeof BOARDS / sizeof BOARDS[0];
 
-  // ---- what is kept (NVS "sync") ----
-  bool on = false, haveKey = false, tagDirty = false, tagEntry = false, wantOn = false;
-  char tag[4] = "", dev[13] = "";
-  uint8_t priv[32], pub[65];
-  int sent[NG];                       // what the relay has for each game (0 = nothing yet)
-  static bool unhex(const char* h, uint8_t* out, int n) {
-    if ((int)strlen(h) != 2 * n) return false;
-    for (int i = 0; i < n; i++) { unsigned v; if (sscanf(h + 2 * i, "%2x", &v) != 1) return false; out[i] = (uint8_t)v; }
-    return true;
-  }
+  // ---- what is saved ----
+  bool on = false;
+  char tag[4] = "";
+  bool tagIsNew = false;                      // the server doesn't know the tag yet
+  bool hasKey = false;
+  uint8_t privateKey[32], publicKey[65];
+  char deviceId[13] = "";                     // this device on the leaderboard
+  int sent[BOARD_COUNT];                      // the score that the server has, 0 = none
+
   void load() {
-    char hp[65 * 2 + 2] = "", hs[32 * 2 + 2] = "";
+    char privateHex[65] = "", publicHex[131] = "";
     prefs.begin("sync", false);
-    on = prefs.getUChar("on", 0) != 0; tagDirty = prefs.getUChar("tagd", 0) != 0;
+    on = prefs.getUChar("on", 0);
+    tagIsNew = prefs.getUChar("tagd", 0);
     prefs.getString("tag", tag, sizeof tag);
-    prefs.getString("priv", hs, sizeof hs); prefs.getString("pub", hp, sizeof hp);
-    for (int g = 0; g < NG; g++) sent[g] = prefs.getInt(GAMES[g].id, 0);
+    prefs.getString("priv", privateHex, sizeof privateHex);
+    prefs.getString("pub", publicHex, sizeof publicHex);
+    for (int i = 0; i < BOARD_COUNT; i++) sent[i] = prefs.getInt(BOARDS[i].id, 0);
     prefs.end();
-    haveKey = unhex(hs, priv, 32) && unhex(hp, pub, 65) && pub[0] == 4;
-    if (haveKey) fw::syncDevId(pub, dev);
-    if (strlen(tag) != 3) { tag[0] = 0; on = false; }
+    hasKey = hexToBytes(privateHex, privateKey, 32) && hexToBytes(publicHex, publicKey, 65) && publicKey[0] == 4;
+    if (hasKey) syncDevId(publicKey, deviceId);
+    if (strlen(tag) != 3) {
+      tag[0] = 0;
+      on = false;
+    }
   }
-  void saveState() {
+
+  void save() {
     prefs.begin("sync", false);
-    prefs.putUChar("on", on ? 1 : 0); prefs.putUChar("tagd", tagDirty ? 1 : 0); prefs.putString("tag", tag);
+    prefs.putUChar("on", on);
+    prefs.putUChar("tagd", tagIsNew);
+    prefs.putString("tag", tag);
     prefs.end();
   }
-  // the key pair is made once, the first time Score Sync is turned on
-  bool ensureKey() {
-    if (haveKey) return true;
-    guardPause(true); bool ok = fw::syncKeyMake(priv, pub); guardPause(false);
-    if (!ok || pub[0] != 4) return false;
-    char hp[65 * 2 + 1], hs[32 * 2 + 1];
-    for (int i = 0; i < 32; i++) snprintf(hs + 2 * i, 3, "%02x", priv[i]);
-    for (int i = 0; i < 65; i++) snprintf(hp + 2 * i, 3, "%02x", pub[i]);
-    prefs.begin("sync", false); prefs.putString("priv", hs); prefs.putString("pub", hp); prefs.end();
-    fw::syncDevId(pub, dev); haveKey = true;
+
+  // The key pair is made once, when Score Sync is turned on for the first time.
+  bool makeKey() {
+    if (hasKey) return true;
+    startLongJob();
+    hasKey = syncKeyMake(privateKey, publicKey) && publicKey[0] == 4;
+    endLongJob();
+    if (!hasKey) return false;
+    char privateHex[65], publicHex[131];
+    bytesToHex(privateKey, 32, privateHex);
+    bytesToHex(publicKey, 65, publicHex);
+    prefs.begin("sync", false);
+    prefs.putString("priv", privateHex);
+    prefs.putString("pub", publicHex);
+    prefs.end();
+    syncDevId(publicKey, deviceId);
     return true;
   }
-  void setTag(const char* t) {                       // from the tag entry screen: three letters
-    if (strlen(t) != 3) return;
-    if (strcmp(t, tag)) { memcpy(tag, t, 4); tagDirty = true; }
-    if (wantOn && ensureKey()) on = true;
-    wantOn = false;
-    saveState();
-  }
 
-  // ---- what is waiting to be sent ----
-  bool pending(int g) {
-    int b = localBest(g);
-    if (b < GAMES[g].lo || b > GAMES[g].hi) return false;
-    if (tagDirty || !sent[g]) return true;           // a new tag is sent with every score, so the boards show it
-    return GAMES[g].lower ? b < sent[g] : b > sent[g];
+  // ---- what is there to send? ----
+  bool isWaiting(int i) {
+    const Board& board = BOARDS[i];
+    int best = board.best();
+    if (best < board.lowest || best > board.highest) return false;
+    if (!sent[i] || tagIsNew) return true;    // (a new tag goes out with every score)
+    return board.lowerIsBetter ? best < sent[i] : best > sent[i];
   }
-  bool anyPending() { for (int g = 0; g < NG; g++) if (pending(g)) return true; return false; }
-
-  void b64(const uint8_t* in, int n, char* out) {    // base64, with padding
-    static const char T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    int o = 0;
-    for (int i = 0; i < n; i += 3) {
-      uint32_t v = in[i] << 16 | (i + 1 < n ? in[i + 1] << 8 : 0) | (i + 2 < n ? in[i + 2] : 0);
-      out[o++] = T[v >> 18 & 63]; out[o++] = T[v >> 12 & 63];
-      out[o++] = i + 1 < n ? T[v >> 6 & 63] : '='; out[o++] = i + 2 < n ? T[v & 63] : '=';
-    }
-    out[o] = 0;
+  bool anyWaiting() {
+    for (int i = 0; i < BOARD_COUNT; i++) if (isWaiting(i)) return true;
+    return false;
   }
 
   // ---- sending ----
-  enum : uint8_t { SR_OK, SR_NOTHING, SR_NO_WIFI, SR_NO_NET, SR_REFUSED, SR_KEY };
-  char refusal[40];                   // the relay's reason, when it refuses
-  int rank[NG], boardN[NG]; bool wasSent[NG], oldRules[NG]; int nSent = 0;   // the last answer
-  int value[NG];                      // the scores that went out
+  enum Result : uint8_t { SENT, NOTHING_NEW, NO_WIFI, NO_ANSWER, REFUSED, CANT_SIGN };
+  char refusal[40];                           // the server's reason
 
-  // The text that is signed, and the request. `list` is "id:rules:score,id:rules:score".
-  String message(const String& list) { return String("tiltrail-score-v1|") + tag + "|" SYNC_HW "|" FW_NUMBER "|" SYNC_GEOM "|" + list; }
-  uint8_t send() {
-    if (WiFi.status() != WL_CONNECTED) return SR_NO_WIFI;
-    if (!ensureKey()) return SR_KEY;
-    String list, arr; nSent = 0;
-    for (int g = 0; g < NG; g++) {
-      wasSent[g] = oldRules[g] = false; rank[g] = boardN[g] = 0;
-      if (!pending(g)) continue;
-      value[g] = localBest(g); wasSent[g] = true;
-      char one[40];
-      snprintf(one, sizeof one, "%s%s:%d:%d", nSent ? "," : "", GAMES[g].id, GAMES[g].rules, value[g]); list += one;
-      snprintf(one, sizeof one, "%s[\"%s\",%d,%d]", nSent ? "," : "", GAMES[g].id, GAMES[g].rules, value[g]); arr += one;
-      nSent++;
+  // The last time, for each board:
+  struct {
+    bool included;
+    int score;
+    int rank, entries;                        // rank 0: not among the best 20
+  } last[BOARD_COUNT];
+  int lastCount;                              // how many scores went out
+
+  // `list` is "id:rules:score,id:rules:score..."
+  String signedText(const String& list) {
+    return String("tiltrail-score-v1|") + tag + "|" + HARDWARE_NAME + "|" FW_NUMBER "|" + RAILS_NAME + "|" + list;
+  }
+
+  String base64(const uint8_t* bytes, int count) {
+    static const char LETTERS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    String text;
+    for (int i = 0; i < count; i += 3) {      // 3 bytes make 4 letters
+      int have = min(count - i, 3);
+      uint32_t bits = bytes[i] << 16 | (have > 1 ? bytes[i + 1] << 8 : 0) | (have > 2 ? bytes[i + 2] : 0);
+      char four[5] = {LETTERS[bits >> 18 & 63], LETTERS[bits >> 12 & 63],
+                      have > 1 ? LETTERS[bits >> 6 & 63] : '=', have > 2 ? LETTERS[bits & 63] : '=', 0};
+      text += four;
     }
-    if (!nSent) return SR_NOTHING;
-    uint8_t sig[64]; char sig64[92], pub64[92];
-    guardPause(true); bool ok = fw::syncSign(priv, message(list).c_str(), sig); guardPause(false);
-    if (!ok) return SR_KEY;
-    b64(sig, 64, sig64); b64(pub, 65, pub64);
-    String body = String("{\"v\":1,\"tag\":\"") + tag + "\",\"hw\":\"" SYNC_HW "\",\"fw\":\"" FW_NUMBER "\",\"geom\":\"" SYNC_GEOM "\",\"scores\":[" + arr +
-                  "],\"pub\":\"" + pub64 + "\",\"sig\":\"" + sig64 + "\"}";
-    String out;
-    guardPause(true); int code = fw::httpPostText(SYNC_RELAY, body, out); guardPause(false);
-    if (code == 200 && out.startsWith("ok")) {
-      // the answer: "ok", then one line for each game: "<id> <rank> <entries> <top score> <top tag>" or "<id> old"
-      int at = out.indexOf('\n');
-      while (at >= 0 && at + 1 < (int)out.length()) {
-        int end = out.indexOf('\n', at + 1); if (end < 0) end = out.length();
-        String line = out.substring(at + 1, end); at = end;
-        int sp = line.indexOf(' '); if (sp < 0) continue;
-        String id = line.substring(0, sp), rest = line.substring(sp + 1);
-        for (int g = 0; g < NG; g++) if (wasSent[g] && id == GAMES[g].id) {
-          if (rest.startsWith("old")) oldRules[g] = true;
-          else { int r = 0, n = 0; sscanf(rest.c_str(), "%d %d", &r, &n); rank[g] = r; boardN[g] = n; }
-          sent[g] = value[g];                        // the relay has seen this score: do not send it again
-        }
+    return text;
+  }
+
+  // The answer is "ok", and then a line for each game: "chase 3 12 1840 AJH" (this device's rank,
+  // the number of entries, the top score and its tag), or "chase old" if the rules have changed.
+  void readAnswer(const String& answer) {
+    int lineEnd = answer.indexOf('\n');
+    while (lineEnd >= 0) {
+      int start = lineEnd + 1;
+      lineEnd = answer.indexOf('\n', start);
+      String line = lineEnd < 0 ? answer.substring(start) : answer.substring(start, lineEnd);
+      for (int i = 0; i < BOARD_COUNT; i++) {
+        String id = String(BOARDS[i].id) + " ";
+        if (!last[i].included || !line.startsWith(id.c_str())) continue;
+        sscanf(line.c_str() + id.length(), "%d %d", &last[i].rank, &last[i].entries);
+        sent[i] = last[i].score;
       }
-      tagDirty = false;
-      prefs.begin("sync", false);
-      for (int g = 0; g < NG; g++) if (wasSent[g] && sent[g] == value[g]) prefs.putInt(GAMES[g].id, sent[g]);
-      prefs.putUChar("tagd", 0);
-      prefs.end();
-      return SR_OK;
     }
-    if (code >= 400 && out.startsWith("err ")) {     // "err <code> <reason>"
-      int sp = out.indexOf(' ', 4), end = out.indexOf('\n');
-      String why = sp > 0 ? out.substring(sp + 1, end < 0 ? out.length() : end) : String("refused");
-      snprintf(refusal, sizeof refusal, "%s", why.c_str());
-      return SR_REFUSED;
+    tagIsNew = false;
+    prefs.begin("sync", false);
+    for (int i = 0; i < BOARD_COUNT; i++) {
+      if (last[i].included && sent[i] == last[i].score) prefs.putInt(BOARDS[i].id, sent[i]);
     }
-    return SR_NO_NET;
+    prefs.putUChar("tagd", 0);
+    prefs.end();
   }
 
-  // ---- the leaderboard, read from SYNC_BOARDS ----
-  const int ROWS = 4;
-  struct Row { char tag[4]; int score; };
-  Row top[NG][ROWS]; uint8_t entries[NG]; uint8_t myRank[NG]; int myScore[NG];
-  // scores.json has one entry on each line:
-  //   "chase.g2":[
-  //   {"tag":"AJH","score":1840,"dev":"0123456789ab","hw":"G2","fw":"v9.1.0","t":"2026-12-11T10:00:00Z"},
-  //   ],
-  // Only the boards of this device's rails are kept. Returns the number of boards found.
-  int readBoards(const String& text) {
-    for (int g = 0; g < NG; g++) entries[g] = myRank[g] = 0;
-    int cur = -1, found = 0, at = 0, len = text.length();
-    while (at < len) {
-      int end = text.indexOf('\n', at); if (end < 0) end = len;
-      const char* L = text.c_str() + at; int n = end - at; at = end + 1;
-      if (n > 3 && L[0] == '"' && L[n - 1] == '[') {                // a board's first line
-        cur = -1;
-        for (int g = 0; g < NG; g++) {
-          char key[32]; int k = snprintf(key, sizeof key, "\"%s." SYNC_GEOM "\":[", GAMES[g].id);
-          if (k == n && !strncmp(L, key, n)) { cur = g; found++; }
-        }
-      } else if (cur >= 0 && n > 30 && !strncmp(L, "{\"tag\":\"", 8)) {
-        const char* sc = (const char*)memmem(L, n, "\"score\":", 8);
-        const char* dv = (const char*)memmem(L, n, "\"dev\":\"", 7);
-        if (!sc || entries[cur] >= 250) continue;
-        int e = entries[cur]++, v = atoi(sc + 8);
-        if (e < ROWS) {
-          for (int i = 0; i < 3; i++) { char ch = L[8 + i]; top[cur][e].tag[i] = (ch >= 'A' && ch <= 'Z') ? ch : '?'; }
-          top[cur][e].tag[3] = 0; top[cur][e].score = v;
-        }
-        if (dv && dev[0] && dv + 7 + 12 <= L + n && !strncmp(dv + 7, dev, 12)) { myRank[cur] = e + 1; myScore[cur] = v; }
-      } else if (n >= 1 && L[0] == ']') cur = -1;
+  Result send() {
+    if (!wifiConnected()) return NO_WIFI;
+    if (!makeKey()) return CANT_SIGN;
+
+    String list, json;
+    lastCount = 0;
+    for (int i = 0; i < BOARD_COUNT; i++) {
+      last[i] = {isWaiting(i), BOARDS[i].best(), 0, 0};
+      if (!last[i].included) continue;
+      const char* comma = lastCount++ ? "," : "";
+      char text[40];
+      snprintf(text, sizeof text, "%s%s:%d:%d", comma, BOARDS[i].id, BOARDS[i].rules, last[i].score);
+      list += text;
+      snprintf(text, sizeof text, "%s[\"%s\",%d,%d]", comma, BOARDS[i].id, BOARDS[i].rules, last[i].score);
+      json += text;
     }
-    return found;
+    if (!lastCount) return NOTHING_NEW;
+
+    uint8_t signature[64];
+    startLongJob();
+    bool ok = syncSign(privateKey, signedText(list).c_str(), signature);
+    endLongJob();
+    if (!ok) return CANT_SIGN;
+
+    json = String("{\"v\":1,\"tag\":\"") + tag + "\",\"hw\":\"" + HARDWARE_NAME + "\",\"fw\":\"" FW_NUMBER
+         + "\",\"geom\":\"" + RAILS_NAME + "\",\"scores\":[" + json
+         + "],\"pub\":\"" + base64(publicKey, 65) + "\",\"sig\":\"" + base64(signature, 64) + "\"}";
+    String answer;
+    startLongJob();
+    int code = httpsPost(SCORE_SERVER, json, answer);
+    endLongJob();
+    if (code == 200 && answer.startsWith("ok")) {
+      readAnswer(answer);
+      return SENT;
+    }
+    if (code < 400 || !answer.startsWith("err ")) return NO_ANSWER;
+    int space = answer.indexOf(' ', 4);       // "err <code> <reason>"
+    String reason = space > 0 ? answer.substring(space + 1) : String("refused");
+    snprintf(refusal, sizeof refusal, "%.*s", (int)strcspn(reason.c_str(), "\n"), reason.c_str());
+    return REFUSED;
   }
 
-  // ---- the Score Sync screen ----
-  enum : uint8_t { PH_MENU, PH_SEND, PH_DONE };
-  uint8_t phase = PH_MENU; uint32_t doneT0 = 0, autoAfter = 0;
-  bool autoMode = false, runAuto = false; int backTo = SCR_MENU;   // autoMode: the main loop asks for a send. runAuto: this visit is that send
-  char itemBuf[2][20]; const char* items[4];
-  void done(const char* a, const char* b) { showMessage(a, b); phase = PH_DONE; doneT0 = millis(); }
-  // a game ended with a new best: send it when the menu comes back (the main loop asks this)
-  bool autoDue() {
-    return on && tag[0] && WiFi.status() == WL_CONNECTED && (int32_t)(millis() - autoAfter) >= 0 && anyPending();
+  // ---- the screen ----
+  enum Phase : uint8_t { MENU, SENDING, DONE };
+  Phase phase;
+  uint32_t phaseStart;
+  bool afterGame = false;                     // it opened by itself, after a game with a new best score
+  const Screen* back;                         // ...and goes back there
+  uint32_t quietUntil = 0;                    // when it may open by itself again
+
+  void done(const char* title, const char* text) {
+    phase = DONE;
+    phaseStart = millis();
+    showMessage(title, text);
   }
-  void startSend() { showMessage("SCORE SYNC", "sending your best scores"); strip.clear(); strip.show(); phase = PH_SEND; }
+  void backToMenu() {
+    if (afterGame) {
+      goScreen(*back);
+    } else {
+      phase = MENU;
+      restartList();
+    }
+  }
+
+  void showRank() {
+    int best = -1;                            // the board with the best rank
+    for (int i = 0; i < BOARD_COUNT; i++) {
+      if (last[i].included && last[i].rank > 0 && (best < 0 || last[i].rank < last[best].rank)) best = i;
+    }
+    char count[24] = "", text[80];
+    if (lastCount > 1) snprintf(count, sizeof count, "%d scores. ", lastCount);
+    if (best >= 0) {
+      snprintf(text, sizeof text, "%s%s: rank %d of %d", count, BOARDS[best].title, last[best].rank, last[best].entries);
+    } else {
+      snprintf(text, sizeof text, "%s%s in the top 20 yet", count, lastCount > 1 ? "none" : "not");
+    }
+    cue(CUE_SUCCESS);
+    done("SCORES SENT", text);
+  }
+
+  void startSending() {
+    phase = SENDING;
+    strip.clear();
+    strip.show();
+    showMessage("SCORE SYNC", "sending your best scores");
+  }
+
+  void sendNow() {
+    Result result = send();
+    uint32_t minutes = result == REFUSED ? 60 : result != SENT || anyWaiting() ? 15 : 0;
+    quietUntil = millis() + minutes * 60000;  // if that didn't work, it doesn't try again at once
+    switch (result) {
+      case SENT:        showRank(); break;
+      case NOTHING_NEW: done("NOTHING NEW", "your best scores are already sent"); break;
+      case NO_WIFI:     done("NO WIFI", "run WiFi Setup first"); break;
+      case CANT_SIGN:   done("SYNC ERROR", "could not sign the scores"); break;
+      case REFUSED:
+        cue(CUE_ERROR);
+        done("NOT ACCEPTED", refusal);
+        break;
+      case NO_ANSWER:
+        if (afterGame) backToMenu();          // without a word
+        else done("NOT SENT", "no answer. try again later");
+        break;
+    }
+  }
+
+  // After a tag was typed. Anything but three letters changes nothing.
+  void useTag(const char* text) {
+    goScreen(SCORE_SYNC);
+    if (strlen(text) != 3) return;
+    if (strcmp(text, tag)) {
+      strcpy(tag, text);
+      tagIsNew = true;
+    }
+    save();
+  }
+  void useTagAndTurnOn(const char* text) {
+    on = strlen(text) == 3 && makeKey();
+    useTag(text);
+  }
+
+  void switchOnOrOff() {
+    if (!on && !tag[0]) {                     // a tag first
+      askForText("tag", 3, true, useTagAndTurnOn);
+      return;
+    }
+    if (!on && !makeKey()) {
+      done("SYNC ERROR", "could not make this device's key");
+      return;
+    }
+    on = !on;
+    save();
+  }
+
+  void tickMenu(uint32_t now) {
+    char first[20], second[20];
+    snprintf(first, sizeof first, "Sync: %s", on ? "On" : "Off");
+    snprintf(second, sizeof second, "Tag: %s", tag[0] ? tag : "(none)");
+    const char* const ITEMS[] = {first, second, "Send Now", "< Back"};
+    switch (listMenu(now, "SCORE SYNC", ITEMS)) {
+      case 0: switchOnOrOff(); break;
+      case 1: askForText("tag", 3, true, useTag); break;
+      case 2:
+        if (!on) done("SYNC IS OFF", "turn it on first");
+        else if (!wifiConnected()) done("NO WIFI", "run WiFi Setup first");
+        else if (!anyWaiting()) done("NOTHING NEW", "your best scores are already sent");
+        else startSending();
+        break;
+      case 3: goScreen(ONLINE_MENU); break;
+    }
+  }
+
   void enter() {
-    runAuto = autoMode; autoMode = false;
-    if (runAuto) startSend(); else phase = PH_MENU;
+    if (afterGame) startSending();
+    else phase = MENU;
   }
-  void leave() { if (runAuto) { runAuto = false; goScreen(backTo); } else { phase = PH_MENU; restartList(); } }
-  void report(uint8_t r) {
-    // never send in a loop: after a refusal wait an hour, after no answer (or an answer that left something waiting) 15 minutes
-    autoAfter = millis() + (r == SR_REFUSED ? 3600000UL : (r == SR_OK && !anyPending()) ? 0UL : 900000UL);
-    if (r == SR_OK) {
-      int best = -1;                                // the game with the best rank
-      for (int g = 0; g < NG; g++) if (wasSent[g] && rank[g] > 0 && (best < 0 || rank[g] < rank[best])) best = g;
-      char b[70];
-      if (best >= 0 && nSent == 1) snprintf(b, sizeof b, "%s: rank %d of %d", GAMES[best].title, rank[best], boardN[best]);
-      else if (best >= 0)          snprintf(b, sizeof b, "%d scores. %s: rank %d of %d", nSent, GAMES[best].title, rank[best], boardN[best]);
-      else if (nSent == 1)         snprintf(b, sizeof b, "not in the top 20 yet");
-      else                         snprintf(b, sizeof b, "%d scores. none in the top 20 yet", nSent);
-      cue(CUE_SUCCESS, 990, 150);
-      done("SCORES SENT", b);
-    }
-    else if (r == SR_NOTHING) done("NOTHING NEW", "your best scores are already sent");
-    else if (r == SR_NO_WIFI) done("NO WIFI", "run WiFi Setup first");
-    else if (r == SR_REFUSED) { cue(CUE_ERROR, 200, 200); done("NOT ACCEPTED", refusal); }
-    else if (r == SR_KEY)     done("SYNC ERROR", "could not sign the scores");
-    else if (runAuto)        leave();               // no answer after a game: say nothing, try again later
-    else                     done("NOT SENT", "no answer. try again later");
-  }
-  void tick(uint32_t now) {
-    if (phase == PH_SEND) { if (!tune::busy()) report(send()); return; }
-    if (phase == PH_DONE) { if (now - doneT0 >= 3500) leave(); return; }
-    snprintf(itemBuf[0], sizeof itemBuf[0], "Sync: %s", on ? "On" : "Off");
-    snprintf(itemBuf[1], sizeof itemBuf[1], "Tag: %s", tag[0] ? tag : "(none)");
-    items[0] = itemBuf[0]; items[1] = itemBuf[1]; items[2] = "Send Now"; items[3] = "< Back";   // v9.2.0: Leaderboard is on the main menu
-    int pick = listMenu(now, "SCORE SYNC", items, 4);
-    if (pick == 0) {
-      if (on) { on = false; saveState(); }
-      else if (!tag[0]) { wantOn = true; tagEntry = true; goScreen(SCR_NAMETYPE); }   // a tag first
-      else if (ensureKey()) { on = true; saveState(); }
-      else done("SYNC ERROR", "could not make this device's key");
-    }
-    else if (pick == 1) { wantOn = false; tagEntry = true; goScreen(SCR_NAMETYPE); }
-    else if (pick == 2) {
-      if (!on) done("SYNC IS OFF", "turn it on first");
-      else if (WiFi.status() != WL_CONNECTED) done("NO WIFI", "run WiFi Setup first");
-      else if (!anyPending()) done("NOTHING NEW", "your best scores are already sent");
-      else startSend();
-    }
-    else if (pick == 3) goScreen(SCR_ONLINE);
-  }
+  void leave() { afterGame = false; }
 
-  // ---- the Leaderboard screen: roll to change the game, lift the ball to leave ----
-  namespace board {
-    bool loaded = false, failed = false, shown = false; int game = -1, drawn = -2; uint32_t failT0 = 0, lastFrame = 0;
-    void enter() { loaded = failed = shown = false; game = -1; drawn = -2; lastFrame = 0; }
-    void quickDraw(int g) {
-      char line[26], sc[14];
-      oled.clearBuffer();
-      oled.setFont(u8g2_font_6x10_tr); drawCentered(GAMES[g].title, 9);
-      oled.drawHLine(0, 11, 128);
-      int n = entries[g] < ROWS ? entries[g] : ROWS;
-      if (!n) drawCentered("no scores yet", 34);
-      for (int i = 0; i < n; i++) {
-        bool mineBelow = i == ROWS - 1 && myRank[g] > ROWS;        // this device is further down: show it in the last row
-        int r = mineBelow ? myRank[g] : i + 1;
-        fmtScore(sc, sizeof sc, g, mineBelow ? myScore[g] : top[g][i].score);
-        snprintf(line, sizeof line, "%c%2d %s %12s", r == myRank[g] ? '>' : ' ', r, mineBelow ? tag : top[g][i].tag, sc);
-        oled.drawStr(4, 22 + 10 * i, line);
-      }
-      oled.setFont(u8g2_font_5x7_tr); drawCentered("roll: games   lift: leave", 63);
-      oled.sendBuffer();
-    }
-    void tick(uint32_t now) {
-      if (failed) { if (now - failT0 >= 3500) goScreen(SCR_MENU); return; }
-      if (!shown) {                                  // show "loading" before the download holds the loop
-        shown = true;
-        if (WiFi.status() != WL_CONNECTED) { showMessage("NO WIFI", "run WiFi Setup first"); failed = true; failT0 = now; return; }
-        showMessage("LEADERBOARD", "loading the scores");
-        return;
-      }
-      if (!loaded) {
-        if (tune::busy()) return;
-        String text;
-        guardPause(true); int code = fw::httpGetText(SYNC_BOARDS, text, 60000); guardPause(false);
-        if (code != 200 || text.indexOf("\"boards\"") < 0) { showMessage("NOT LOADED", "no answer. try again later"); failed = true; failT0 = millis(); return; }
-        readBoards(text);
-        loaded = true;
-      }
-      int g = present ? hoverWithHyst(game, (float)NUM_LEDS / NG, NG) : game;
-      if (g < 0) g = 0;
-      game = g;
-      if (game != drawn) { if (drawn >= 0) cue(CUE_HOVER, 1568, 10); drawn = game; quickDraw(game); }
-      if (now - lastFrame >= 25) {
-        lastFrame = now; strip.clear();
-        for (int i = 0; i < NG; i++) {
-          int a, b; itemLeds(i, NG, a, b); if (i < NG - 1) b--;
-          fillLeds(a, b, strip.gamma32(i == game ? 0x00C8C8 : entries[i] ? 0x004878 : 0x3A3A3A));   // this game, a board with scores, an empty board
-        }
-        ballGlow(0xFFFFFF, 1.2f);
-        strip.show();
-      }
+  void tick(uint32_t now) {
+    switch (phase) {
+      case MENU:    tickMenu(now); break;
+      case SENDING: if (!tunePlaying()) sendNow(); break;
+      case DONE:    if (now - phaseStart >= 3500) backToMenu(); break;
     }
   }
+}
+
+const Screen SCORE_SYNC = {"Score Sync", scoreSync::enter, scoreSync::tick, scoreSync::leave};
+
+// The menus call this when they open. If there is a new best score, it is sent first.
+// True: the Score Sync screen has opened, and it will come back to `back`.
+bool sendNewScores(const Screen& back) {
+  bool quiet = (int32_t)(millis() - scoreSync::quietUntil) < 0;
+  if (!scoreSync::on || quiet || !wifiConnected() || !scoreSync::anyWaiting()) return false;
+  scoreSync::afterGame = true;
+  scoreSync::back = &back;
+  goScreen(SCORE_SYNC);
+  return true;
 }

@@ -1,165 +1,188 @@
+// Tracer, for two players. The leader rolls a path for 20 seconds, then hands the device over, and
+// the follower chases the leader's "ghost" along the same path.
+//   Co-op    The team scores for every LED the ghost moves while the follower is close to it.
+//            So the leader should make it hard, but not too hard.
+//   Versus   The leader wins if the follower was more than 3 LEDs away on average.
 #pragma once
+#include "game_kit.h"
 
-// ============================================================================
-// APP: TRACER — leader records a 20s run; follower chases the ghost.
-// Versus: leader wants max tracking error. Coop: shared score = lead
-// difficulty x time-in-lock.
-// v8.0.0: after the hand-over the follower first holds the ball on the ghost's starting
-// light, so the chase starts fair (it used to start on a timer, wherever the ball was);
-// the universal exit waits while the rig changes hands; the result says what it means.
-// ============================================================================
 namespace tracer {
-  enum TS : uint8_t { MODE, INTRO, LEADIN, RECORD, HANDOFF, FOLLOWIN, PLAYBACK, RESULT };
-  TS st; bool coop;
-  const int NSAMP = 400;                    // 20s @ 20Hz
-  uint8_t rec[NSAMP];                       // position * 4 (fixed point)
-  int recN; uint32_t t0, lastSamp, lastFrame, lastOled, holdT0;
-  float lastLeadP, sumErr, teamPts; int nErr, nLock;
+  const int STEP_MS = 50;                     // the path is recorded 20 times a second
+  const int STEPS = 20000 / STEP_MS;
+  const float CLOSE = 2.5f;                   // the follower is "together" with the ghost up to here
+  const float FAR = 8.0f;                     // a ball farther away, or off the rails, counts as this far
+  const float LEADER_WINS = 3.0f;
+  const uint32_t GHOST = 0x00FFFF;            // cyan
 
-  void enter() { st = MODE; restartList(); }
-  const char* modeTop(int i) {
-    static const char* const T[3] = {"stay close: team score", "leader shakes follower", ""};
-    return T[i < 3 ? i : 2];
+  enum Phase : uint8_t { CHOOSE, INTRO, LEADER_READY, RECORD, HAND_OVER, FOLLOWER_READY, CHASE };
+  Phase phase;
+  uint32_t phaseStart, lastFrame, lastText, lastStep;
+  bool coop;
+  uint8_t path[STEPS];                        // in quarters of an LED
+  int recorded;
+  float lastPos;
+  Hold hold;
+
+  float gapSum, points;
+  int gaps, together;                         // how often the gap was measured, and how often it was small
+
+  int best() { return bestScore("tracer", 0); }
+  void eraseBest() { eraseBestScore("tracer"); }
+
+  float ghostAt(int step) { return path[step] / 4.0f; }
+  float gapAt(int step) { return present ? min(fabsf(ghostAt(step) - ballPos), FAR) : FAR; }
+
+  void setPhase(Phase next, uint32_t now) {
+    phase = next;
+    phaseStart = now;
   }
-  float ghostAt(int idx) { return (rec[idx] - 2.0f) / 4.0f; }
+
+  const char* describeMode(int item) {
+    return item == 0 ? "stay close: team score" : item == 1 ? "leader shakes follower" : "";
+  }
+
+  void tickChoose(uint32_t now) {
+    static const char* const MODES[] = {"Co-op", "Versus", "< Back"};
+    int picked = listMenu(now, "TRACER", MODES, nullptr, describeMode);
+    if (picked == 2) goScreen(GAMES_MENU);
+    else if (picked >= 0) {
+      coop = picked == 0;
+      setPhase(INTRO, now);
+      strip.clear();
+      strip.show();
+      introCard("TRACER", "leader rolls a path. follower chases it", TWO_PLAYERS);
+    }
+  }
+
+  void tickIntro(uint32_t now) {
+    if (now - phaseStart < INTRO_MS) return;
+    setPhase(LEADER_READY, now);
+    showMessage("LEADER: READY", "recording in 3 s");
+    cue(CUE_READY);
+  }
+
+  void tickLeaderReady(uint32_t now) {
+    if (now - phaseStart < 3000) return;
+    setPhase(RECORD, now);
+    lastStep = 0;
+    recorded = 0;
+    lastPos = present ? ballPos : CENTER_LED;
+    cue(CUE_GO);
+  }
+
+  void tickRecord(uint32_t now) {
+    if (every(STEP_MS, lastStep, now)) {
+      if (present) lastPos = ballPos;
+      path[recorded++] = (uint8_t)(constrain(lastPos, 0.0f, (float)LAST_LED) * 4);
+    }
+    if (every(12, lastFrame, now)) {
+      strip.clear();
+      fillLeds(0, recorded * NUM_LEDS / STEPS - 1, strip.Color(0, 30, 0));   // how much is done
+      ballGlow(GHOST, 2.2f);
+      strip.show();
+    }
+    if (every(500, lastText, now)) {
+      char text[40];
+      snprintf(text, sizeof text, "recording: %d s left", (STEPS - recorded) * STEP_MS / 1000);
+      showMessage("LEADER", text);
+    }
+    if (recorded == STEPS) {
+      setPhase(HAND_OVER, now);
+      hold.reset();
+      ballMayBeOffUntil = now + 25000;
+      showMessage("PASS THE RIG", "follower: hold the ball on the blue light");
+      cue(CUE_SELECT);
+    }
+  }
+
+  // The follower starts from the ghost's first place.
+  void drawStart(float level) {
+    strip.clear();
+    glowAt(ghostAt(0), dimColor(GHOST, level), 2.2f);
+    ballGlow(0xFFFFFF, 2.0f);
+    strip.show();
+  }
+
+  void tickHandOver(uint32_t now) {
+    if (every(25, lastFrame, now)) drawStart(0.5f + 0.5f * sinf(now * 0.010f));
+    if (!hold.at(ghostAt(0), 2.5f, 800, now) && now - phaseStart < 25000) return;
+    setPhase(FOLLOWER_READY, now);
+    ballMayBeOffUntil = 0;
+    showMessage("FOLLOW THE GHOST", "starting in 3 s");
+    cue(CUE_READY);
+  }
+
+  void tickFollowerReady(uint32_t now) {
+    if (every(25, lastFrame, now)) drawStart(1);
+    if (now - phaseStart < 3000) return;
+    setPhase(CHASE, now);
+    lastStep = 0;
+    gapSum = points = 0;
+    gaps = together = 0;
+    cue(CUE_GO);
+  }
+
+  void finish() {
+    char title[22], text[64];
+    float average = gapSum / gaps;
+    if (coop) {
+      int score = (int)points;
+      if (score > best()) saveBestScore("tracer", score);
+      snprintf(title, sizeof title, "TEAM SCORE %d", score);
+      snprintf(text, sizeof text, "together %d%% of the time. best %d", 100 * together / gaps, best());
+    } else {
+      snprintf(title, sizeof title, "%s", average > LEADER_WINS ? "LEADER WINS" : "FOLLOWER WINS");
+      snprintf(text, sizeof text, "average gap %.1f LEDs. under %.1f: follower wins", average, LEADER_WINS);
+    }
+    showMessage(title, text, 6500, GAMES_MENU);
+    cue(CUE_SELECT);
+  }
+
+  void tickChase(uint32_t now) {
+    int step = (now - phaseStart) / STEP_MS;
+    if (step >= STEPS) {
+      finish();
+      return;
+    }
+    if (every(STEP_MS, lastStep, now)) {
+      float gap = gapAt(step);
+      gapSum += gap;
+      gaps++;
+      if (gap < CLOSE) {
+        together++;
+        if (step > 0) points += fabsf(ghostAt(step) - ghostAt(step - 1));
+      }
+    }
+    if (every(12, lastFrame, now)) {
+      strip.clear();
+      glowAt(ghostAt(step), GHOST, 2.2f);
+      ballGlow(0xFFFFFF, 2.0f);
+      strip.show();
+    }
+    if (every(500, lastText, now)) {
+      char text[20];
+      snprintf(text, sizeof text, "%d s left", (STEPS - step) * STEP_MS / 1000);
+      oled.clearBuffer();
+      drawCentered(coop ? "STAY LOCKED!" : "DON'T LOSE IT!", 12, FONT_TEXT);
+      drawProgressBar(26, 1 - gapAt(step) / FAR, 10);       // full: right on the ghost
+      drawCentered(text, 56);
+      oled.sendBuffer();
+    }
+  }
+
+  void enter() { phase = CHOOSE; }
 
   void tick(uint32_t now) {
-    switch (st) {
-    case MODE: {
-      static const char* m[] = {"Co-op", "Versus", "< Back"};
-      menuTop = modeTop;
-      int pick = listMenu(now, "TRACER", m, 3);
-      if (pick == 2) { goScreen(SCR_GAMES); break; }
-      if (pick >= 0) {
-        coop = (pick == 0);
-        st = INTRO; t0 = now;
-        strip.clear(); strip.show();
-        introCard("TRACER", "leader rolls a path. follower chases it", PS_TURNS);
-      }
-      break; }
-
-    case INTRO:
-      if (now - t0 >= 2600) { st = LEADIN; t0 = now; showMessage("LEADER: READY", "recording in 3 s"); cue(CUE_READY, 523, 100); }
-      break;
-
-    case LEADIN:
-      if (now - t0 >= 3000) {
-        st = RECORD; t0 = now; lastSamp = 0; recN = 0; lastLeadP = present ? ballPos : 21;
-        cue(CUE_GO, 1046, 200);
-      }
-      break;
-
-    case RECORD: {
-      if (now - lastSamp >= 50 && recN < NSAMP) {
-        lastSamp = now;
-        float p = present ? ballPos : lastLeadP;
-        lastLeadP = p;
-        rec[recN++] = (uint8_t)(fminf(fmaxf(p, 0), 42.0f) * 4.0f + 2.0f);
-      }
-      if (now - lastFrame >= 12) {
-        lastFrame = now;
-        strip.clear();
-        int prog = (int)((float)recN / NSAMP * NUM_LEDS);
-        for (int i = 0; i < prog; i++) strip.setPixelColor(i, strip.Color(0, 30, 0));
-        ballGlow(0x00FFFF, 2.2f);              // leader records in cyan
-        strip.show();
-      }
-      if (now - lastOled >= 500) {
-        lastOled = now;
-        char b[40]; snprintf(b, sizeof b, "recording: %d s left", (NSAMP - recN) / 20);
-        showMessage("LEADER", b);
-      }
-      if (recN >= NSAMP) {
-        st = HANDOFF; t0 = now; holdT0 = 0;
-        ballMayBeOffUntil = now + 25000;         // the rig is changing hands
-        showMessage("PASS THE RIG", "follower: hold the ball on the blue light");
-        jingleUp();
-      }
-      break; }
-
-    case HANDOFF:                              // wait for the follower at the ghost's first position
-      if (now - lastFrame >= 25) {
-        lastFrame = now;
-        strip.clear();
-        float blink = 0.5f + 0.5f * sinf(now * 0.010f);
-        glowAt(ghostAt(0), strip.Color(0, (uint8_t)(255 * blink), (uint8_t)(255 * blink)), 2.2f);
-        ballGlow(0xFFFFFF, 2.0f);
-        strip.show();
-      }
-      if (ballStableNear(ghostAt(0), 2.5f, 800, now, holdT0) || now - t0 >= 25000) {
-        st = FOLLOWIN; t0 = now; ballMayBeOffUntil = 0;
-        showMessage("FOLLOW THE GHOST", "starting in 3 s"); cue(CUE_READY, 523, 100);
-      }
-      break;
-
-    case FOLLOWIN:
-      if (now - lastFrame >= 25) {
-        lastFrame = now; strip.clear();
-        glowAt(ghostAt(0), 0x00FFFF, 2.2f); ballGlow(0xFFFFFF, 2.0f);
-        strip.show();
-      }
-      if (now - t0 >= 3000) {
-        st = PLAYBACK; t0 = now; sumErr = 0; nErr = 0; nLock = 0; teamPts = 0; lastSamp = 0;
-        cue(CUE_GO, 1046, 200);
-      }
-      break;
-
-    case PLAYBACK: {
-      int idx = (now - t0) / 50;
-      if (idx >= NSAMP) {                      // done — score it
-        float avgErr = nErr ? sumErr / nErr : 8;
-        int sync = nErr ? 100 * nLock / nErr : 0;
-        st = RESULT; t0 = now;
-        char a[22], b[64];
-        if (coop) {
-          int sc = (int)teamPts;
-          int best = bestScore("tracer", 0);
-          if (sc > best) { saveBestScore("tracer", sc); best = sc; }
-          snprintf(a, sizeof a, "TEAM SCORE %d", sc);
-          snprintf(b, sizeof b, "together %d%% of the time. best %d", sync, best);
-          showMessage(a, b);
-        } else {
-          snprintf(b, sizeof b, "average gap %.1f LEDs. under 3.0: follower wins", avgErr);
-          showMessage(avgErr > 3.0f ? "LEADER WINS" : "FOLLOWER WINS", b);
-        }
-        jingleUp();
-        break;
-      }
-      float pg = ghostAt(idx);
-      if (now - lastSamp >= 50) {
-        lastSamp = now;
-        float e = present ? fabsf(pg - ballPos) : 8.0f;
-        if (e > 8) e = 8;
-        sumErr += e; nErr++;
-        if (e < 2.5f) nLock++;
-        if (coop && e < 2.5f && idx > 0)
-          teamPts += fabsf((rec[idx] - rec[idx - 1]) / 4.0f);   // lead difficulty while locked
-      }
-      if (now - lastFrame >= 12) {
-        lastFrame = now;
-        strip.clear();
-        glowAt(pg, 0x00FFFF, 2.2f);            // the ghost
-        ballGlow(0xFFFFFF, 2.0f);
-        strip.show();
-      }
-      if (now - lastOled >= 500) {
-        lastOled = now;
-        float e = present ? fabsf(pg - ballPos) : 8.0f;
-        oled.clearBuffer();
-        oled.setFont(u8g2_font_6x10_tr);
-        drawCentered(coop ? "STAY LOCKED!" : "DON'T LOSE IT!", 12);
-        oled.drawFrame(14, 26, 100, 10);
-        int w = (int)fminf(e / 8.0f * 100, 100);
-        if (w < 100) oled.drawBox(14, 26, 100 - w, 10);      // fuller bar = better tracking
-        char b[20]; snprintf(b, sizeof b, "%d s left", (NSAMP - idx) / 20);
-        drawCentered(b, 56);
-        oled.sendBuffer();
-      }
-      break; }
-
-    case RESULT:
-      if (now - t0 >= 6500) goScreen(SCR_GAMES);
-      break;
+    switch (phase) {
+      case CHOOSE:         tickChoose(now); break;
+      case INTRO:          tickIntro(now); break;
+      case LEADER_READY:   tickLeaderReady(now); break;
+      case RECORD:         tickRecord(now); break;
+      case HAND_OVER:      tickHandOver(now); break;
+      case FOLLOWER_READY: tickFollowerReady(now); break;
+      case CHASE:          tickChase(now); break;
     }
   }
 }
+
+const Screen TRACER = {"Tracer", tracer::enter, tracer::tick};

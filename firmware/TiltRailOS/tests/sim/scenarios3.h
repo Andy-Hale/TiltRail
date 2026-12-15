@@ -7,7 +7,7 @@ struct RollMeasure { double errLeft, errRight, sdLeft, contactPct, score; };
 // to the right (tail side) of the ball.
 static RollMeasure measureRolling(int passes = 6) {
   double sL = 0, s2L = 0, nL = 0, sR = 0, nR = 0;
-  uint32_t g0 = gapSamples, r0 = samplesTaken, rs0 = rollSamples, rb0 = rollBad;
+  uint32_t g0 = contact.gaps, r0 = samplesTaken, rs0 = contact.rolling, rb0 = contact.bad;
   perLoop = [&] {
     if (!present || std::fabs(ball.v) < 3.0) return;
     double e = ballPos - ball.x;
@@ -18,15 +18,15 @@ static RollMeasure measureRolling(int passes = 6) {
   RollMeasure m;
   m.errLeft = nL ? sL / nL : 0; m.errRight = nR ? sR / nR : 0;
   m.sdLeft = nL ? std::sqrt(std::max(0.0, s2L / nL - m.errLeft * m.errLeft)) : 0;
-  m.contactPct = 100.0 * (1.0 - (double)(gapSamples - g0) / (double)(samplesTaken - r0));
-  m.score = contactScore(rollSamples - rs0, rollBad - rb0);
+  m.contactPct = 100.0 * (1.0 - (double)(contact.gaps - g0) / (double)(samplesTaken - r0));
+  m.score = contactScore(contact.rolling - rs0, contact.bad - rb0);
   return m;
 }
 // How long a menu item takes to pick, in ms (0 = not within the limit).
-static uint32_t timeToPick(int item, int count, Screen want, uint32_t limitMs = 20000) {
+static uint32_t timeToPick(int item, int count, const Screen& want, uint32_t limitMs = 20000) {
   uint32_t t0 = millis();
   goTo(segCenter(item, count));
-  if (!runUntil([want] { return scr == want; }, limitMs)) return 0;
+  if (!runUntil([&] { return isOpen(want); }, limitMs)) return 0;
   return millis() - t0;
 }
 
@@ -52,8 +52,8 @@ static void sc_dirty_rails() {
   simw::rail.dirt = 1.0;
   int ok = 0; uint32_t total = 0;
   for (int k = 0; k < 6; k++) {
-    lift(); run(4500); place(30); runUntil([] { return scr == SCR_MENU && present; }, 3000);
-    uint32_t t = timeToPick(0, 4, SCR_GAMES);
+    lift(); run(4500); place(30); runUntil([] { return isOpen(MAIN_MENU) && present; }, 3000);
+    uint32_t t = timeToPick(0, 4, GAMES_MENU);
     if (t) { ok++; total += t; }
   }
   printf("    dirty rails, steady hand: Games (the head-end item) picked %d of 6 times, %u ms on average\n", ok, ok ? total / ok : 0);
@@ -68,45 +68,45 @@ static void sc_dirty_rails() {
 // Rail Check and the Contact Meter on dirty and on clean rails.
 static bool drewText(const char* t) { for (auto& x : simw::strings) if (x.find(t) != std::string::npos) return true; return false; }
 static void runRailCheck(double dirt) {
-  check(pick(1, 6, [] { return scr == SCR_RAILCHECK; }), "Rail Check");
+  check(pick(1, 6, [] { return isOpen(RAIL_CHECK); }), "Rail Check");
   simw::rail.dirt = dirt;
   perLoop = [] {
     using namespace railCheck;
-    if (st == ALIGN || st == COUNT) goTo(startP()); else if (st == PASS) goTo(pacer + (fwd ? 2.0 : -2.0));
+    if (phase == TO_START || phase == READY) goTo(startPlace()); else if (phase == PASS) goTo(guide + (toRight ? 2.0 : -2.0));
   };
-  check(runUntil([] { return railCheck::st == railCheck::RESULT; }, 120000), "four passes finish");
+  check(runUntil([] { return railCheck::phase == railCheck::RESULT; }, 120000), "four passes finish");
   perLoop = nullptr;
 }
 static void sc_contact_tools() {
   bootCalibrated(30);
-  check(pick(2, 4, [] { return scr == SCR_SETTINGS; }), "Settings");
-  check(pick(SET_TOOLS, SET_N, [] { return scr == SCR_TOOLS; }), "Tools");
+  check(pick(2, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings");
+  check(pick(SET_TOOLS, SET_N, [] { return isOpen(TOOLS_MENU); }), "Tools");
   for (int i = 0; i < 6; i++) { goTo(segCenter(i, 6)); run(1200); if (i == 2) snap("tools: Contact Meter hovered"); goTo(segCenter(i, 6) + 1.3); run(200); }
   // clean rails
   runRailCheck(0);
   run(300); snap("rail check result: clean rails");
   printf("    Rail Check, clean rails: contact score %.1f %%\n", railCheck::score);
   check(railCheck::score >= CONTACT_GOOD && drewText("rails clean"), "clean rails: Rail Check says so");
-  check(runUntil([] { return scr == SCR_TOOLS; }, 17000), "back in Tools");
+  check(runUntil([] { return isOpen(TOOLS_MENU); }, 17000), "back in Tools");
   // dirty rails
   runRailCheck(1.0);
   run(300); snap("rail check result: dirty rails");
   printf("    Rail Check, dirty rails: contact score %.1f %%\n", railCheck::score);
   check(railCheck::score < CONTACT_FAIR && drewText("wipe the rails"), "dirty rails: Rail Check says to wipe them");
   check(simw::serialLog.find(">> Rail Check: contact score") != std::string::npos, "and prints the score on the console");
-  check(runUntil([] { return scr == SCR_TOOLS; }, 17000), "back in Tools");
+  check(runUntil([] { return isOpen(TOOLS_MENU); }, 17000), "back in Tools");
   // the Contact Meter
-  check(pick(2, 6, [] { return scr == SCR_METER; }), "Contact Meter opens");
+  check(pick(2, 6, [] { return isOpen(CONTACT_METER); }), "Contact Meter opens");
   run(600); snap("contact meter: before rolling");
   for (int k = 0; k < 4; k++) { goTo(k % 2 ? 4.0 : 38.0); run(2500); if (k == 1) snap("contact meter: dirty rails"); }
   printf("    Contact Meter, dirty rails: shows %.0f %%\n", contactMeter::shown);
-  check(contactMeter::any && contactMeter::shown < CONTACT_FAIR && drewText("wipe rails and ball"), "dirty rails: the meter reads low and says to wipe");
+  check(contactMeter::hasRolled && contactMeter::shown < CONTACT_FAIR && drewText("wipe rails and ball"), "dirty rails: the meter reads low and says to wipe");
   simw::rail.dirt = 0;
   for (int k = 0; k < 4; k++) { goTo(k % 2 ? 4.0 : 38.0); run(2500); }
   snap("contact meter: clean rails");
   printf("    Contact Meter, clean rails: shows %.0f %%\n", contactMeter::shown);
   check(contactMeter::shown >= CONTACT_GOOD, "clean rails: the meter reads clean within a few rolls");
-  lift(); check(runUntil([] { return scr == SCR_MENU; }, 6000), "lifting the ball leaves the meter");
+  lift(); check(runUntil([] { return isOpen(MAIN_MENU); }, 6000), "lifting the ball leaves the meter");
 }
 
 // A dwell survives a short flick to the next item. A long flick, or lifting the ball, restarts it.
@@ -115,33 +115,33 @@ static void sc_menu_keep() {
   bootCalibrated(21);
   // the reading jumps about 6 LEDs toward the tail for `awayMs`, part way through a dwell on Recall
   auto flick = [](uint32_t awayMs) {
-    goTo(segCenter(2, N_GAMES)); runUntil([] { return ls.hover == 2 && !ls.graceUntil; }, 4000);
+    goTo(segCenter(2, N_GAMES)); runUntil([] { return hoveredItem() == 2 && !listState.graceUntil; }, 4000);
     uint32_t t0 = millis(); run(1200);
-    flicked = false; perLoop = [] { if (ls.hover == 3) flicked = true; };
-    float keepCal = leftEnd; leftEnd += 900; run(awayMs); leftEnd = keepCal;      // (reads about 6 LEDs toward the tail: the next item)
-    runUntil([] { return scr != SCR_GAMES; }, 9000);
+    flicked = false; perLoop = [] { if (hoveredItem() == 3) flicked = true; };
+    float keepCal = calibration.leftEnd; calibration.leftEnd += 900; run(awayMs); calibration.leftEnd = keepCal;      // (reads about 6 LEDs toward the tail: the next item)
+    runUntil([] { return !isOpen(GAMES_MENU); }, 9000);
     perLoop = nullptr;
     return millis() - t0;
   };
-  check(pick(0, 4, [] { return scr == SCR_GAMES; }), "Games");
+  check(pick(0, 4, [] { return isOpen(GAMES_MENU); }), "Games");
   uint32_t quick = flick(260);
   printf("    a quarter-second flick to the next item, 1.2 s into a dwell: picked %.1f s after the dwell began\n", quick / 1000.0);
   check(flicked, "the menu did show the next item for a moment");
-  check(scr == SCR_RECALL && quick < MENU_DWELL_MS + 800, "a short flick does not restart the dwell (v8.0.2: it did)");
-  lift(); runUntil([] { return scr == SCR_MENU; }, 6000); place(21); run(300);
-  check(pick(0, 4, [] { return scr == SCR_GAMES; }), "Games again");
+  check(isOpen(RECALL) && quick < PICK_MS + 800, "a short flick does not restart the dwell (v8.0.2: it did)");
+  lift(); runUntil([] { return isOpen(MAIN_MENU); }, 6000); place(21); run(300);
+  check(pick(0, 4, [] { return isOpen(GAMES_MENU); }), "Games again");
   uint32_t slow = flick(1100);
   printf("    a 1.1 s stay on the next item: picked %.1f s after the dwell began\n", slow / 1000.0);
-  check(scr == SCR_RECALL && slow >= 1200 + 1100 + MENU_DWELL_MS - 200, "a long one does restart it");
+  check(isOpen(RECALL) && slow >= 1200 + 1100 + PICK_MS - 200, "a long one does restart it");
   // lifting the ball restarts the dwell
-  lift(); runUntil([] { return scr == SCR_MENU; }, 6000); place(21); run(300);
-  check(pick(0, 4, [] { return scr == SCR_GAMES; }), "Games a third time");
-  goTo(segCenter(5, N_GAMES)); runUntil([] { return ls.hover == 5 && !ls.graceUntil; }, 4000);
+  lift(); runUntil([] { return isOpen(MAIN_MENU); }, 6000); place(21); run(300);
+  check(pick(0, 4, [] { return isOpen(GAMES_MENU); }), "Games a third time");
+  goTo(segCenter(5, N_GAMES)); runUntil([] { return hoveredItem() == 5 && !listState.graceUntil; }, 4000);
   uint32_t t0 = millis(); run(1300);
   { double x = ball.x; lift(); run(450); place(x); }
-  runUntil([] { return scr != SCR_GAMES; }, 9000);
+  runUntil([] { return !isOpen(GAMES_MENU); }, 9000);
   printf("    the ball lifted for 0.45 s: picked %.1f s after the dwell began\n", (millis() - t0) / 1000.0);
-  check(scr == SCR_MENU && millis() - t0 >= 1300 + 450 + MENU_DWELL_MS - 200, "lifting the ball restarts the dwell (the item is < Back)");
+  check(isOpen(MAIN_MENU) && millis() - t0 >= 1300 + 450 + PICK_MS - 200, "lifting the ball restarts the dwell (the item is < Back)");
 }
 
 // The console's roll test and raw capture.
@@ -174,7 +174,7 @@ static void sc_roll_console() {
     check(top > 2400 && top < 2800 && wip > 100 && wip < 2800, "the samples are the top and wiper voltages");
   }
   check(lines == 6000, "6,000 samples (6 s at 1 kHz)");
-  check(capT == nullptr && capW == nullptr, "the capture memory is given back");
+  check(recording.size == 0, "the capture memory is given back");
   check(simw::serialLog.find("calA=") != std::string::npos && simw::serialLog.find(std::string("#fw=") + FW_VERSION) != std::string::npos, "the header carries the calibration and the version");
   simw::rail.dirt = 0;
 }

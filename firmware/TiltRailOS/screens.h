@@ -1,45 +1,86 @@
+// Screens: a menu, a game, a message. One is open at a time, and has the display, the LED
+// strips and the ball to itself.
+//
+// To make one, write its functions, name them in a `const Screen`, and open it with goScreen().
+// game_rainbow_play.h is the shortest example.
 #pragma once
+#include "display.h"
+#include "rail_calibration.h"
 
-// ============================================================================
-// SCREENS / dispatcher
-// ============================================================================
-enum Screen { SCR_MENU, SCR_GAMES, SCR_CHASE, SCR_LAVA, SCR_TRACER, SCR_MUSIC,
-              SCR_SUMMIT, SCR_DRAW, SCR_RAINBOW, SCR_SETTINGS, SCR_BRIGHT, SCR_VOLUME,
-              SCR_TOOLS, SCR_CAL, SCR_RAILCHECK, SCR_METER, SCR_RESET, SCR_CONFIRM,
-              SCR_NAME, SCR_NAMETYPE, SCR_WIFI, SCR_UPDATE, SCR_ABOUT, SCR_CHARGE,
-              SCR_RECALL, SCR_ONLINE, SCR_REAR,                       // v9.0.0
-              SCR_NETSTAT,                                            // v9.0.1
-              SCR_SYNC, SCR_BOARD,                                    // v9.1.0
-              SCR_DEVICE,                                             // v9.2.0
-              SCR_NOTE, SCR_COUNT };
-Screen scr = SCR_MENU;
-bool scrEntered = false;            // set false on transitions; screens init on first tick
-// (int parameter on purpose: the IDE auto-prototypes functions at the top of the
-//  file, before the enum exists — a user-defined type here breaks compilation)
-// ---- THE universal exit: ball absent this long -> back to main menu.
-// v7.2.4: 4s, from play-testing — "if the ball fell off, you already lost." Snappy quit
-// beats stray-ball mercy.
-// v8.0.0: a screen that expects the rig to change hands sets absentHoldUntil, and the
-// exit waits until then. Changing screen clears it.
-const uint32_t ABSENT_EXIT_MS = 4000;
-uint8_t offEndCount = 0; bool askedToRecalibrate = false;   // readings past an end stop (see driftWatch)
-uint32_t ballOffSince = 0, ballMayBeOffUntil = 0;
-void (*onLeave)() = nullptr;        // a screen with something to put back sets this when it opens
-void goScreen(int s) {
-  if (onLeave) { void (*tidyUp)() = onLeave; onLeave = nullptr; tidyUp(); }
-  scr = (Screen)s; scrEntered = false; ballMayBeOffUntil = 0;
-  strip.setRearMode(settings.rearStripOff ? LedStrips::REAR_OFF : LedStrips::REAR_MIRROR);   // v9.0.0: a game's own rear picture ends with its screen
+struct Screen {
+  const char* name;                           // up to 15 letters, for the hang guard's report
+  void (*enter)() = nullptr;                  // runs once, when the screen opens
+  void (*tick)(uint32_t now) = nullptr;       // runs 500 times a second while it is open. now = millis()
+  void (*leave)() = nullptr;                  // runs once, when another screen opens
+  bool staysAwake = false;                    // true: the device doesn't fall asleep while it is open
+};
+
+// These are opened from files that come before their own.
+extern const Screen MAIN_MENU, GAMES_MENU, ONLINE_MENU, DEVICE_MENU, TOOLS_MENU, CHARGE_SCREEN, SCORE_SYNC;
+
+const Screen* screen = &MAIN_MENU;            // the open one
+bool entered = false;                         // has its enter() run?
+bool isOpen(const Screen& s) { return screen == &s; }
+
+// Without the ball for 4 seconds, any screen gives way to the main menu. A screen that can do
+// without the ball for longer sets `ballMayBeOffUntil`, for example in its enter().
+const uint32_t BALL_OFF_EXIT_MS = 4000;
+const uint32_t FOREVER = 0xFFFFFFFF;
+uint32_t ballMayBeOffUntil = 0;
+uint32_t ballOffSince = 0;                    // 0: the ball is on the rails
+
+void goScreen(const Screen& next) {
+  if (entered && screen->leave) screen->leave();
+  screen = &next;
+  entered = false;
+  snprintf(currentScreen, sizeof currentScreen, "%s", next.name);
+  ballMayBeOffUntil = 0;
+  applyRearStrip();                           // a game's own picture on the rear strip ends with the game
   strip.clear();
   if (bus5V) strip.show();
 }
 
-// ---- a message that goes away by itself ----
-namespace note {
-  int nextScr; uint32_t t0, showMs;
-  void show(const char* title, const char* text, uint32_t ms, int next) {
-    goScreen(SCR_NOTE);
-    showMessage(title, text);
-    nextScr = next; showMs = ms; t0 = millis();
+void restartList();                           // in list_menu.h
+
+// loop() calls this on every pass.
+void runScreen(uint32_t now) {
+  if (present) ballOffSince = 0;
+  else if (!ballOffSince) ballOffSince = now;
+  else if (now - ballOffSince >= BALL_OFF_EXIT_MS && now >= ballMayBeOffUntil && !isOpen(MAIN_MENU)) {
+    ballOffSince = 0;
+    silence();
+    cue(CUE_BACK);
+    goScreen(MAIN_MENU);
   }
-  void tick(uint32_t now) { if (now - t0 >= showMs) goScreen(nextScr); }
+  while (!entered) {                          // (an enter() may open yet another screen)
+    entered = true;
+    restartList();
+    if (screen->enter) screen->enter();
+    now = millis();                           // enter() can take a while
+  }
+  screen->tick(now);
+}
+
+// True once every `ms` milliseconds. Drawing takes time, so a tick() draws only now and then:
+//   static uint32_t lastFrame;
+//   if (every(25, lastFrame, now)) { strip.clear(); ... strip.show(); }
+bool every(uint32_t ms, uint32_t& last, uint32_t now) {
+  if (now - last < ms) return false;
+  last = now;
+  return true;
+}
+
+// ---- a message that closes by itself ----
+namespace message {
+  const Screen* next;
+  uint32_t closeAt;
+  void tick(uint32_t now) { if (now >= closeAt) goScreen(*next); }
+}
+const Screen MESSAGE = {"message", nullptr, message::tick};
+
+void showMessage(const char* title, const char* text, uint32_t ms, const Screen& next) {
+  goScreen(MESSAGE);
+  showMessage(title, text);
+  message::next = &next;
+  message::closeAt = millis() + ms;
 }

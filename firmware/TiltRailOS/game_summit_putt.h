@@ -1,79 +1,100 @@
+// Summit Putt: golf on the rails. Stop the ball on the green. Every time the ball rolls onto the
+// green counts as a stroke, so rolling past costs one. Nine holes, and the fewest strokes win.
 #pragma once
+#include "game_kit.h"
 
-// ============================================================================
-// APP: SUMMIT PUTT — stop the ball inside the window. 9 holes, golf scoring.
-// v8.0.0: the first green is never under the ball; the green stops shrinking at 3 LEDs
-// (Lumen Chase's own floor; it used to reach 2); a how-to card; the screen says what a
-// stroke is.
-// ============================================================================
 namespace summitPutt {
-  enum SS : uint8_t { INTRO, HOLE, DONE };
-  SS st; int hole, strokes, totalStrokes; float pin, tol;
-  const float EDGE_MARGIN = 0.8f;      // LEDs. A ball has to go this far off the green before it can come back for another stroke
-  bool wasIn; uint32_t settleT0, t0, lastFrame, lastOled;
+  const int HOLES = 9, PAR = 18;
+  const uint32_t HOLED_MS = 1200;             // how long the ball has to stay on the green
+  const float LEAVE_LEDS = 0.8f;              // it has left the green when it is this far past the edge
+
+  bool playing;
+  uint32_t opened, lastFrame, lastText;
+  int hole, strokes, total;
+  float pin, reach;                           // the middle of the green, and how far it goes to each side
+  uint32_t onGreenSince;                      // 0: the ball isn't on the green
+
+  int best() { return bestScore("summit", 99); }
+  void eraseBest() { eraseBestScore("summit"); }
 
   void newHole() {
     float from = present ? ballPos : pin;
-    for (int t = 0; t < 30; t++) { pin = 2 + random(0, NUM_LEDS - 4); if (fabsf(pin - from) >= 8) break; }
-    if (fabsf(pin - from) < 8) pin = from < 21 ? from + 10 : from - 10;
-    tol = fmaxf(1.5f, 3.0f - hole * 0.25f);
-    strokes = 0; wasIn = false; settleT0 = 0;
+    for (int tries = 0; tries < 30; tries++) {
+      pin = 2 + random(0, NUM_LEDS - 4);
+      if (fabsf(pin - from) >= 8) break;
+    }
+    if (fabsf(pin - from) < 8) pin = from < CENTER_LED ? from + 10 : from - 10;
+    reach = max(3.0f - hole * 0.25f, 1.5f);   // the greens get smaller
+    strokes = 0;
+    onGreenSince = 0;
   }
+
+  void finish() {
+    if (total < best()) saveBestScore("summit", total);
+    char text[48];
+    snprintf(text, sizeof text, "%d strokes, par %d (%+d). best %d", total, PAR, total - PAR, best());
+    showMessage("ROUND DONE", text, 6500, GAMES_MENU);
+  }
+
+  void drawStrip(uint32_t now) {
+    float held = onGreenSince ? min((now - onGreenSince) / (float)HOLED_MS, 1.0f) : 0;
+    strip.clear();
+    fillLeds((int)ceilf(pin - reach), (int)floorf(pin + reach), ledColor(0, (uint8_t)(80 + 175 * held), 20));
+    strip.setPixelColor((int)pin, ledColor(255, 180, 0));
+    ballGlow(0xFFFFFF, 1.8f);
+    strip.show();
+  }
+
+  void drawText() {
+    char text[28];
+    oled.clearBuffer();
+    snprintf(text, sizeof text, "HOLE %d/%d   par 2", hole + 1, HOLES);
+    drawCentered(text, 10, FONT_TEXT);
+    snprintf(text, sizeof text, "%d", strokes);
+    drawCentered(text, 33, FONT_NUMBER);
+    snprintf(text, sizeof text, "strokes   total %d", total);
+    drawCentered(text, 48, FONT_TEXT);
+    drawCentered("entering green = 1 stroke", 62, FONT_SMALL);
+    oled.sendBuffer();
+  }
+
   void enter() {
-    st = INTRO; hole = 0; totalStrokes = 0; pin = 21; t0 = millis(); lastOled = 0;
-    introCard("SUMMIT PUTT", "stop on the green. fewest strokes wins", PS_SOLO);
+    playing = false;
+    opened = millis();
+    lastText = 0;
+    hole = total = 0;
+    pin = CENTER_LED;
+    introCard("SUMMIT PUTT", "stop on the green. fewest strokes wins", ONE_PLAYER);
   }
 
   void tick(uint32_t now) {
-    if (st == INTRO) { if (now - t0 >= 2600) { st = HOLE; newHole(); } return; }
-    if (st == DONE) { if (now - t0 >= 6500) goScreen(SCR_GAMES); return; }
+    if (!playing) {
+      if (now - opened < INTRO_MS) return;
+      playing = true;
+      newHole();
+      return;
+    }
 
-    bool in = present && fabsf(ballPos - pin) <= tol + (wasIn ? EDGE_MARGIN : 0);
-    if (in && !wasIn) { strokes++; settleT0 = now; beep(700, 30); }
-    if (!in) settleT0 = 0;
-    wasIn = in;
-
-    if (settleT0 && now - settleT0 >= 1200) {    // HOLED
-      totalStrokes += strokes;
-      jingleUp();
+    bool onGreen = present && fabsf(ballPos - pin) <= reach + (onGreenSince ? LEAVE_LEDS : 0);
+    if (!onGreen) onGreenSince = 0;
+    else if (!onGreenSince) {
+      onGreenSince = now;
+      strokes++;
+      beep(700, 30);
+    }
+    if (onGreenSince && now - onGreenSince >= HOLED_MS) {
+      cue(CUE_SELECT);
+      total += strokes;
       hole++;
-      if (hole >= 9) {
-        st = DONE; t0 = now;
-        int par = 18, diff = totalStrokes - par;
-        int best = bestScore("summit", 99);
-        if (totalStrokes < best) { saveBestScore("summit", totalStrokes); best = totalStrokes; }
-        char b[48]; snprintf(b, sizeof b, "%d strokes, par %d (%+d). best %d", totalStrokes, par, diff, best);
-        showMessage("ROUND DONE", b);
+      if (hole == HOLES) {
+        finish();
         return;
       }
       newHole();
     }
-
-    if (now - lastFrame >= 12) {
-      lastFrame = now;
-      strip.clear();
-      float fill = settleT0 ? fminf((now - settleT0) / 1200.0f, 1.0f) : 0;
-      for (int i = (int)ceilf(pin - tol); i <= (int)floorf(pin + tol); i++)
-        if (i >= 0 && i < NUM_LEDS)
-          strip.setPixelColor(i, strip.gamma32(strip.Color(0, (uint8_t)(80 + 175 * fill), 20)));
-      if ((int)pin >= 0 && (int)pin < NUM_LEDS)
-        strip.setPixelColor((int)pin, strip.gamma32(strip.Color(255, 180, 0)));
-      ballGlow(0xFFFFFF, 1.8f);
-      strip.show();
-    }
-    if (now - lastOled >= 400) {
-      lastOled = now;
-      oled.clearBuffer();
-      oled.setFont(u8g2_font_6x10_tr);
-      char b[28];
-      snprintf(b, sizeof b, "HOLE %d/9   par 2", hole + 1); drawCentered(b, 10);
-      oled.setFont(u8g2_font_10x20_tr);
-      snprintf(b, sizeof b, "%d", strokes); drawCentered(b, 33);
-      oled.setFont(u8g2_font_6x10_tr);
-      snprintf(b, sizeof b, "strokes   total %d", totalStrokes); drawCentered(b, 48);
-      oled.setFont(u8g2_font_5x7_tr);
-      drawCentered("entering green = 1 stroke", 62);
-      oled.sendBuffer();
-    }
+    if (every(12, lastFrame, now)) drawStrip(now);
+    if (every(400, lastText, now)) drawText();
   }
 }
+
+const Screen SUMMIT_PUTT = {"Summit Putt", summitPutt::enter, summitPutt::tick};

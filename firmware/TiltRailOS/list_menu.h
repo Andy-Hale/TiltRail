@@ -1,168 +1,200 @@
+// Lists to pick from with the ball. Each item owns a stretch of the LED strip. The ball over it
+// shows the item on the display; holding it there for three seconds picks it.
 #pragma once
+#include "screens.h"
 
-// ---- generic list menu (position hovers, dwell selects). Returns -1 until pick.
-// v8.0.0:
-//   - A ball left of the first item takes the first item, as one right of the last
-//     always took the last (the left end used to answer "move the ball").
-//   - When a menu opens with the ball already resting on an item, that item waits
-//     MENU_GRACE_MS before its dwell starts, unless the ball moves first. A menu no
-//     longer picks whatever happens to be under a ball nobody has moved yet.
-//   - A screen can add an icon beside the hovered item (menuIcon) and a line of its own
-//     in place of the title (menuTop), and can shorten the dwell (menuDwellMs).
-const uint32_t MENU_DWELL_MS = 3000;        // long enough to actually READ the hovered item first (v9.2.0: 3.0 s, it was 2.5 s)
-const uint32_t MENU_GRACE_MS = 1200;
-// v8.1.0: an item left for another item for less than MENU_KEEP_MS keeps its dwell: coming
-// back carries on from where it stopped. (On rails that need a wipe the reading flicks to
-// the next item for a moment; each flick used to send the dwell bar back to zero.)
-// Lifting the ball still starts the dwell again: "no ball" already means 250 ms without
-// contact, and the 5-tap way into Calibrate must not add up to a menu pick.
-const uint32_t MENU_KEEP_MS = 700;
-const uint32_t MENU_KEEP_MIN_MS = 200;      // a dwell shorter than this is not worth keeping
-typedef void (*MenuIconFn)(int item, int x, int y);      // draws up to 19 x 11 pixels at (x, y)
-typedef const char* (*MenuTopFn)(int item);              // nullptr or "" keeps the title
-MenuIconFn menuIcon = nullptr;
-MenuTopFn  menuTop  = nullptr;
-uint32_t   menuDwellMs = MENU_DWELL_MS;
-struct ListState { int hover = -1; uint32_t dwellT0 = 0, graceUntil = 0; float entryP = 0; bool fresh = true;
-                   int keepItem = -1; uint32_t keepMs = 0, keepUntil = 0; } ls;
+const uint32_t PICK_MS = 3000;                // long enough to read the item first
+const uint32_t FIRST_PICK_EXTRA_MS = 1200;    // more time for an item the ball already lies on when the list opens
+const uint32_t COME_BACK_MS = 700;            // an item left for less than this carries on where it was
+const int MAX_ITEMS = 6;                      // with more, the stretches get too short to hold the ball on
+
+struct {
+  int hover;                                  // the item under the ball, -1 = none
+  uint32_t since;                             // when the ball came to it
+  bool fresh;                                 // the list has just opened
+  uint32_t graceUntil;                        // the extra time, 0 = over
+  float startPos;                             // (it also ends when the ball leaves here)
+  int leftItem;                               // the item the ball left a moment ago, -1 = none
+  uint32_t leftMs, leftUntil;                 // how long it had been there, and until when that counts
+} listState;
+
+// Start from the beginning: for a list that takes another one's place on the same screen.
 void restartList() {
-  ls.hover = -1; ls.dwellT0 = 0; ls.graceUntil = 0; ls.fresh = true; ls.keepItem = -1;
-  menuIcon = nullptr; menuTop = nullptr; menuDwellMs = MENU_DWELL_MS;
+  listState = {};
+  listState.hover = listState.leftItem = -1;
+  listState.fresh = true;
+}
+int hoveredItem() { return listState.hover; }
+
+struct LedRange { int first, last; };
+LedRange itemLeds(int item, int count) {
+  float width = (float)NUM_LEDS / count;
+  return {(int)(item * width), item == count - 1 ? LAST_LED : (int)((item + 1) * width) - 1};
 }
 
-// Menu hover with hysteresis (Schmitt behavior, no flicker at a boundary): to move to the
-// next item the smoothed position has to go MENU_HYST_LEDS past the boundary.
-// v8.0.0: this was 0.30 of a segment (1.8 LEDs in a 7-item menu), so a ball resting on a
-// segment's lit LEDs, a little short of its middle, could still select the item before it.
-const float MENU_HYST_LEDS = 0.8f;
-int hoverWithHyst(int cur, float span, int count) {
+// The item under the ball. The next item takes over only when the ball is 0.8 LEDs past the
+// border, so a ball that rests on a border doesn't flicker between two items.
+int itemUnderBall(int current, int count) {
   if (!present) return -1;
-  // v9.0.0: an item's edges are the edges of its lit LED segment (menuSegment), not the
-  // unrounded i * span. With 8 items the two differed by up to 0.9 LED, so the item shown
-  // could be the neighbor of the segment under the ball.
-  int raw = 0;
-  for (int i = 1; i < count; i++) if (menuPos >= (float)((int)(i * span)) - 0.5f) raw = i;
-  if (cur < 0 || raw == cur) return raw;
-  if (abs(raw - cur) >= 2) return raw;                    // deliberate jump: accept
-  float hyst = MENU_HYST_LEDS;
-  if (hyst > 0.30f * span) hyst = 0.30f * span;
-  if (raw > cur && menuPos - ((float)((int)((cur + 1) * span)) - 0.5f) < hyst) return cur;
-  if (raw < cur && ((float)((int)(cur * span)) - 0.5f) - menuPos < hyst) return cur;
-  return raw;
+  int item = 0;
+  while (item + 1 < count && menuPos >= itemLeds(item + 1, count).first - 0.5f) item++;
+  if (current < 0 || abs(item - current) != 1) return item;
+  float border = itemLeds(max(item, current), count).first - 0.5f;
+  return fabsf(menuPos - border) < 0.8f ? current : item;
 }
 
-// one item's LED segment: first and last LED
-void itemLeds(int it, int count, int& a, int& b) {
-  float span = (float)NUM_LEDS / count;
-  a = (int)(it * span); b = (int)((it + 1) * span) - 1;
-  if (it == count - 1) b = NUM_LEDS - 1;
+// Follows the ball over the list. True when it has come to another item.
+bool updateHover(uint32_t now, int count) {
+  auto& s = listState;
+  if (s.fresh) {
+    s.fresh = false;
+    if (present) {
+      s.graceUntil = now + FIRST_PICK_EXTRA_MS;
+      s.startPos = menuPos;
+    }
+  }
+  int before = s.hover, item = itemUnderBall(before, count);
+  if (item != before) {
+    uint32_t stayed = before >= 0 && !s.graceUntil ? now - s.since : 0;
+    bool cameBack = item >= 0 && item == s.leftItem && now <= s.leftUntil;
+    s.hover = item;
+    s.since = cameBack ? now - s.leftMs : now;
+    if (before >= 0) s.graceUntil = 0;
+    if (item < 0 || cameBack) {
+      s.leftItem = -1;
+    } else if (stayed >= 200) {
+      s.leftItem = before;
+      s.leftMs = stayed;
+      s.leftUntil = now + COME_BACK_MS;
+    }
+    if (item >= 0) cue(CUE_HOVER, 0.84f + 0.045f * item);
+  }
+  if (s.graceUntil) {
+    if (!present || fabsf(menuPos - s.startPos) > 1.0f) {
+      s.graceUntil = 0;
+      s.since = now;
+    } else if (now >= s.graceUntil) {
+      s.since = s.graceUntil;
+      s.graceUntil = 0;
+    }
+  }
+  return item != before;
 }
 
-// A menu neighbor's name, shortened to fit maxW pixels in the current font.
-static void menuFit(const char* src, char* out, size_t cap, int maxW) {
-  snprintf(out, cap, "%s", src);
-  if (oled.getStrWidth(out) <= maxW) return;
-  int n = strlen(out);
-  while (n > 1) {
-    n--;
-    if (n + 3 > (int)cap) continue;
-    out[n] = '.'; out[n + 1] = '.'; out[n + 2] = 0;
-    if (oled.getStrWidth(out) <= maxW) return;
+// `share`: how far the hovered item is toward being picked, 0 to 1.
+void drawListLeds(int count, float share) {
+  strip.clear();
+  for (int item = 0; item < count; item++) {
+    LedRange leds = itemLeds(item, count);
+    uint16_t hue = item * 54613UL / max(count - 1, 1);
+    uint8_t level = item == listState.hover ? (uint8_t)(170 + 85 * min(share, 1.0f)) : 80;
+    fillLeds(leds.first, leds.last, strip.gamma32(strip.ColorHSV(hue, 255, level)));
   }
+  strip.show();
 }
-int listMenu(uint32_t now, const char* title, const char* const* items, int count) {
-  float span = (float)NUM_LEDS / count;
-  if (ls.fresh) {
-    ls.fresh = false;
-    if (present) { ls.graceUntil = now + MENU_GRACE_MS; ls.entryP = menuPos; }
-  }
-  int hover = hoverWithHyst(ls.hover, span, count);
 
-  bool hoverChanged = (hover != ls.hover);
-  if (hoverChanged) {
-    bool first = (ls.hover < 0 && ls.graceUntil);
-    int left = ls.hover;                                                   // the item being left, if any
-    uint32_t had = (left >= 0 && !ls.graceUntil && ls.dwellT0) ? now - ls.dwellT0 : 0;
-    ls.hover = hover; ls.dwellT0 = now;
-    if (!first) ls.graceUntil = 0;
-    if (hover < 0) ls.keepItem = -1;                                        // the ball was lifted: nothing is kept
-    else if (hover == ls.keepItem && now <= ls.keepUntil) {                 // v8.1.0: back in time - carry on
-      ls.dwellT0 = now - ls.keepMs; ls.keepItem = -1;
-    } else if (left >= 0 && had >= MENU_KEEP_MIN_MS) {
-      ls.keepItem = left; ls.keepMs = had; ls.keepUntil = now + MENU_KEEP_MS;
-    }
-    if (hover >= 0) cueRate(CUE_HOVER, 0.84f + 0.045f * hover, 500 + hover * 60, 18);
-  }
-  if (ls.graceUntil) {
-    if (!present || fabsf(menuPos - ls.entryP) > 1.0f) { ls.graceUntil = 0; ls.dwellT0 = now; }
-    else if (now >= ls.graceUntil) { ls.dwellT0 = ls.graceUntil; ls.graceUntil = 0; }
-  }
-  float frac = (hover >= 0 && present && !ls.graceUntil) ? (float)(now - ls.dwellT0) / menuDwellMs : 0;
+// Cuts a text at a letter and ends it in ".." if it is wider than `width` dots.
+void shorten(char* text, int width) {
+  for (int n = strlen(text) - 1; n > 0 && oled.getStrWidth(text) > width; n--) strcpy(text + n, "..");
+}
 
-  // render throttles (input logic above runs every tick; drawing must not)
-  static uint32_t lastStripM = 0, lastOledM = 0;
-  bool doStrip = (now - lastStripM >= 25);
-  bool doOled  = hoverChanged || (now - lastOledM >= 120);
-  if (doStrip) lastStripM = now;
-  if (doOled)  lastOledM = now;
+typedef void (*DrawIcon)(int item, int x, int y);    // up to 19 x 11 dots, x and y are the top left corner
+typedef const char* (*DescribeItem)(int item);       // a line about the item, in place of the list's title
 
-  if (doStrip) {
-    // LEDs: item segments, hovered glows with dwell fill
-    strip.clear();
-    for (int it = 0; it < count; it++) {
-      int a, b; itemLeds(it, count, a, b);
-      uint16_t hue = (uint16_t)((uint32_t)it * 54613UL / (count > 1 ? count - 1 : 1));
-      // v8.0.0: the other items were 25, which gamma and the brightness scale turned into 0
-      // (black) at every brightness setting. 80 gives 1 at Night .. 6 at Blazing, and the
-      // hovered item starts at 170 so it stands out from them even at Night (3 against 1).
-      uint8_t v = (it == hover) ? (uint8_t)(170 + 85 * (frac > 1 ? 1 : frac)) : 80;
-      for (int i = a; i <= b; i++) strip.setPixelColor(i, strip.gamma32(strip.ColorHSV(hue, 255, v)));
-    }
-    strip.show();
-  }
+void drawList(const char* title, const char* const* items, int count, float share, DrawIcon icon, DescribeItem describe) {
+  int item = listState.hover;
+  oled.clearBuffer();
+  const char* top = item >= 0 && describe ? describe(item) : "";
+  if (!top[0]) top = title;
+  oled.setFont(FONT_TEXT);
+  if (oled.getStrWidth(top) > 126) oled.setFont(FONT_SMALL);
+  drawCentered(top, 10);
 
-  if (doOled) {
-    // OLED: title (or the screen's own line) + hovered item + neighbors
-    oled.clearBuffer();
-    const char* top = (hover >= 0 && menuTop) ? menuTop(hover) : nullptr;
-    if (!top || !top[0]) top = title;
-    oled.setFont(u8g2_font_6x10_tr);
-    if (oled.getStrWidth(top) > 126) oled.setFont(u8g2_font_5x7_tr);
-    drawCentered(top, 10);
-    if (hover >= 0) {
-      const char* name = items[hover];
-      bool icon = (menuIcon != nullptr);
-      int room = icon ? 126 - 23 : 126;
-      oled.setFont(u8g2_font_ncenB10_tr);
-      if (oled.getStrWidth(name) > room) oled.setFont(u8g2_font_7x13B_tr);
-      if (oled.getStrWidth(name) > room) oled.setFont(u8g2_font_6x10_tr);
-      int w = oled.getStrWidth(name) + (icon ? 23 : 0);
-      int x = (128 - w) / 2; if (x < 0) x = 0;
-      if (icon) { menuIcon(hover, x, 23); x += 23; }
-      oled.drawStr(x, 34, name);
-      oled.setFont(u8g2_font_5x7_tr);
-      // the two neighbors share the row; a long name borrows room a short one leaves,
-      // and a name that still does not fit is cut at a whole letter and ends in ".."
-      const char* lf = hover > 0 ? items[hover - 1] : "";
-      const char* rt = hover < count - 1 ? items[hover + 1] : "";
-      int lw = oled.getStrWidth(lf), rw = oled.getStrWidth(rt);
-      int lmax = 116 - rw, rmax = 116 - lw;
-      if (lmax < 58) lmax = 58;
-      if (rmax < 58) rmax = 58;
-      char nb[26];
-      if (lf[0]) { menuFit(lf, nb, sizeof nb, lmax); oled.drawStr(2, 50, nb); }
-      if (rt[0]) { menuFit(rt, nb, sizeof nb, rmax); oled.drawStr(126 - oled.getStrWidth(nb), 50, nb); }
-      if (frac > 0.05f) {
-        oled.drawFrame(14, 56, 100, 6);
-        oled.drawBox(14, 56, (int)(100 * (frac > 1 ? 1 : frac)), 6);
-      }
-    } else {
-      oled.setFont(u8g2_font_ncenB10_tr);
-      drawCentered("place the ball", 34);
-    }
+  if (item < 0) {
+    drawCentered("place the ball", 34, FONT_TITLE);
     oled.sendBuffer();
+    return;
+  }
+  int iconWidth = icon ? 23 : 0;
+  setFontToFit(items[item], 126 - iconWidth);
+  int x = max((128 - iconWidth - oled.getStrWidth(items[item])) / 2, 0);
+  if (icon) icon(item, x, 23);
+  oled.drawStr(x + iconWidth, 34, items[item]);
+
+  // The items to its left and right, in small letters. A long name can use what a short one leaves free.
+  char left[28] = "", right[28] = "";
+  if (item > 0) snprintf(left, sizeof left - 2, "%s", items[item - 1]);
+  if (item < count - 1) snprintf(right, sizeof right - 2, "%s", items[item + 1]);
+  oled.setFont(FONT_SMALL);
+  int leftRoom = max(116 - oled.getStrWidth(right), 58), rightRoom = max(116 - oled.getStrWidth(left), 58);
+  shorten(left, leftRoom);
+  shorten(right, rightRoom);
+  if (left[0]) oled.drawStr(2, 50, left);
+  if (right[0]) oled.drawStr(126 - oled.getStrWidth(right), 50, right);
+  if (share > 0.05f) drawProgressBar(56, share);
+  oled.sendBuffer();
+}
+
+// Shows the list and follows the ball. Returns the number of the item that was picked, or -1.
+int listMenu(uint32_t now, const char* title, const char* const* items, int count,
+             DrawIcon icon = nullptr, DescribeItem describe = nullptr) {
+  bool changed = updateHover(now, count);
+  bool counting = listState.hover >= 0 && present && !listState.graceUntil;
+  float share = counting ? (float)(now - listState.since) / PICK_MS : 0;
+
+  static uint32_t lastFrame = 0, lastText = 0;
+  if (every(25, lastFrame, now)) drawListLeds(count, share);
+  if (changed) lastText = now - 120;
+  if (every(120, lastText, now)) drawList(title, items, count, share, icon, describe);
+
+  if (share < 1.0f) return -1;
+  int picked = listState.hover;
+  cue(CUE_SELECT);
+  restartList();
+  return picked;
+}
+
+// The same for an array of items, which is counted by the compiler.
+template <int COUNT>
+int listMenu(uint32_t now, const char* title, const char* const (&items)[COUNT],
+             DrawIcon icon = nullptr, DescribeItem describe = nullptr) {
+  static_assert(COUNT <= MAX_ITEMS, "a list can have up to 6 items");
+  return listMenu(now, title, items, COUNT, icon, describe);
+}
+
+// A longer list, in pages: four items and "More", and on the last page up to five items.
+struct LongList {
+  int page = 0;
+  int count = 0;
+
+  bool isLastPage() const { return count - 4 * page <= MAX_ITEMS - 1; }
+
+  // Which item is in this place of the page? -1 for "More" and "< Back".
+  int itemAt(int place) const {
+    int shown = isLastPage() ? count - 4 * page : 4;
+    return place < shown ? 4 * page + place : -1;
   }
 
-  if (hover >= 0 && present && frac >= 1.0f) { jingleUp(); int picked = hover; restartList(); return picked; }
-  return -1;
-}
+  // Returns the item that was picked, BACK, or -1. The titles are for the first page and the others.
+  static const int BACK = -2;
+  int pick(uint32_t now, const char* title, const char* moreTitle, const char* more, const char* const* names, int size,
+           DrawIcon icon = nullptr, DescribeItem describe = nullptr) {
+    count = size;
+    const char* items[MAX_ITEMS];
+    int places = 0;
+    while (itemAt(places) >= 0) {
+      items[places] = names[itemAt(places)];
+      places++;
+    }
+    if (!isLastPage()) items[places++] = more;
+    items[places++] = "< Back";
+
+    int place = listMenu(now, page ? moreTitle : title, items, places, icon, describe);
+    if (place < 0) return -1;
+    if (itemAt(place) >= 0) return itemAt(place);
+    if (place == places - 1 && page == 0) return BACK;
+    page += place == places - 1 ? -1 : 1;
+    restartList();
+    return -1;
+  }
+};

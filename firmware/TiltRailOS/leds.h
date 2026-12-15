@@ -1,107 +1,52 @@
+// The two LED strips, front and rear: 43 WS2812B lights each, side by side with the rails.
+//
+// Draw into `strip` with setPixelColor() or the helpers at the end of this file, then call
+// strip.show(). LED 0 is at the player's left. Both strips show the same picture unless a
+// screen asks for its own rear one.
 #pragma once
+#include "driver/rmt_tx.h"
+#include "driver/rmt_encoder.h"
+#include "esp_log.h"
+#include "settings.h"
 
-const int NUM_LEDS = 43;    // per strip
-// v8.0.0: PIXEL_OFFSET (-1 LED) is gone. It lined up the August rig, which had no calibration;
-// with a calibration it pushed every reading one LED toward the head end (tally #4).
-// Where the ball's center rests at an end stop, in LEDs beyond the end LED:
-#if HANDHELD
-const float END_STOP_LEDS = 0.10f;       // G2 CAD (lib.py): center at +-146.5 mm, end LEDs at +-145.8 mm (E2: same wings and module)
-#else
-const float END_STOP_LEDS = 0.0f;        // the bench rig: the ball's travel is mapped onto the whole strip
-#endif
+const int NUM_LEDS = 43;                     // on each strip
+const int LAST_LED = NUM_LEDS - 1;
+const float CENTER_LED = LAST_LED / 2.0f;
 
-// LED current ceiling. The boost delivers 3 A on the 5 V bus; 2.7 A of it goes to the
-// LEDs, leaving room for the amp, the level shifter and the pixels' own idle draw.
-// (DEVICE_G2: the amp is shut down and the buzzer, 0.1 A at most, uses part of that room.)
-// A WS2812B at full white is 60 mA, so bright_max = 255 * 2700 / (43 * 2 * 60) = 133.
-const uint8_t NUM_STRIPS = 2;            // front + rear, showing the same picture
-const uint32_t RAIL_BUDGET_MA = 2700;
-const uint32_t _bmax = 255UL * RAIL_BUDGET_MA / ((uint32_t)NUM_LEDS * NUM_STRIPS * 60UL);
-const uint8_t MAX_BRIGHTNESS = _bmax > 255 ? 255 : (uint8_t)_bmax;
-const uint8_t BRIGHT_LOWBATT = 100;      // below 3.30 V: about 2 A at full white
-bool batteryLow = false;                    // set by batt::tick()
-bool bus5V = false;                      // the 5 V bus (boost) is on
-volatile bool sleepRequest = false;      // console 'S'
-volatile bool calRequest = false, eraseRequest = false;   // v8.0.0: console 'C' and 'X'
-volatile bool keyTestRequest = false;                     // v9.0.0: console 'U'
-volatile bool syncTestRequest = false;                    // v9.1.0: console 'K'
-volatile uint16_t batteryPinMv = 0;         // v7.5.1: IO4 in mV, read by the rail sampler task
-uint8_t allowedBrightness(uint8_t b) {
-  uint8_t cap = (batteryLow && BRIGHT_LOWBATT < MAX_BRIGHTNESS) ? BRIGHT_LOWBATT : MAX_BRIGHTNESS;
-  return b > cap ? cap : b;
+// The 5 V supply can give 3 A. The LEDs may use 2.7 A of it; one at full white takes 60 mA.
+const int LED_BUDGET_MA = 2700;
+const uint8_t MAX_BRIGHTNESS = min(255, 255 * LED_BUDGET_MA / (2 * NUM_LEDS * 60));
+const uint8_t LOW_BATTERY_BRIGHTNESS = 100;  // about 2 A at full white
+bool batteryLow = false;                     // set in power.h
+
+uint8_t allowedBrightness(uint8_t wanted) {
+  return min(wanted, batteryLow ? min(MAX_BRIGHTNESS, LOW_BATTERY_BRIGHTNESS) : MAX_BRIGHTNESS);
 }
 
-// ============================================================================
-// LEDS - two WS2812B strips, one RMT channel each (v7.5.0; v7.5.2 driver)
-// ============================================================================
-// Stands in for the parts of Adafruit_NeoPixel the apps use. Each data pin keeps its own
-// RMT channel, so between frames both lines idle LOW instead of floating. Brightness is
-// applied when a pixel is set, as Adafruit's library does, so the buffer always holds
-// what the strips will draw - batt::stripAmps() relies on that.
-//
-// v7.5.2: the channels are driven through the ESP-IDF RMT driver, not the Arduino
-// rmtWrite() layer. A "bytes encoder" turns each pixel byte into WS2812B bit timings as
-// the hardware needs them, and every wait has a time limit, so show() always returns.
+// Works like Adafruit's NeoPixel library, for both strips at once. It uses the ESP-IDF's own
+// LED driver ("RMT") because that has a time limit on every wait: a frame that doesn't finish
+// is dropped and the driver restarted, so the strips can't freeze the device.
 class LedStrips {
 public:
   bool begin() {
-    for (int i = 0; i < 256; i++) gammaTab[i] = (uint8_t)(powf(i / 255.0f, 2.6f) * 255.0f + 0.5f);
-    ok = makeChannel(0, PIN_FRONT_STRIP) && makeChannel(1, PIN_REAR_STRIP);
+    for (int i = 0; i < 256; i++) gammaTable[i] = (uint8_t)(powf(i / 255.0f, 2.6f) * 255.0f + 0.5f);
+    ok = startChannel(0) && startChannel(1);
+    if (ok) esp_log_level_set("rmt", ESP_LOG_NONE);      // from here on restartChannels() reports the trouble
     clear();
     return ok;
   }
   bool isOk() const { return ok; }
-  uint16_t bufSymbols(int k) const { return memSyms[k]; }
-  uint32_t stalls = 0;       // frames that didn't finish in time (each one recovered)
-  void setBrightness(uint8_t b) { brightness = b; }
-  uint8_t getBrightness() const { return brightness; }
-  void clear() { memset(px, 0, sizeof px); if (rear == REAR_OWN) memset(px2, 0, sizeof px2); }
-  uint8_t* getPixels() { return px; }
-  // ---- v9.0.0: the rear strip ----
-  // REAR_MIRROR: the rear strip shows the front picture (how every version before worked).
-  // REAR_OFF:    the rear strip stays dark (a setting: it saves battery in solo play).
-  // REAR_OWN:    a game draws the rear strip itself with setRear() / setRearFacing(), for
-  //              somebody sitting across from the player. goScreen() ends this mode.
-  enum : uint8_t { REAR_MIRROR, REAR_OFF, REAR_OWN };
-  void setRearMode(uint8_t m) { rear = m; if (m != REAR_MIRROR) memset(px2, 0, sizeof px2); }
-  uint8_t rearMode() const { return rear; }
-  // what the rear strip will draw (for the battery's current estimate, and the simulator)
-  const uint8_t* rearPixels() const { return rear == REAR_MIRROR ? px : px2; }
-  // rear LED n, numbered like the front strip: LED n of both strips is at the same place on the rail
-  void setRear(uint16_t n, uint32_t c) {
-    if (n >= NUM_LEDS || rear != REAR_OWN) return;
-    uint16_t k = (uint16_t)brightness + 1;
-    px2[n * 3 + 0] = scaled((c >> 8) & 0xFF, k);
-    px2[n * 3 + 1] = scaled((c >> 16) & 0xFF, k);
-    px2[n * 3 + 2] = scaled(c & 0xFF, k);
-  }
-  // rear LED n as the person facing the rear strip counts them: their left is the player's
-  // right, so their LED 0 is the player's last LED
-  void setRearFacing(uint16_t n, uint32_t c) { if (n < NUM_LEDS) setRear(NUM_LEDS - 1 - n, c); }
-  uint16_t numPixels() const { return NUM_LEDS; }
-  void setPixelColor(uint16_t n, uint32_t c) {
-    if (n >= NUM_LEDS) return;
-    uint16_t k = (uint16_t)brightness + 1;
-    px[n * 3 + 0] = scaled((c >> 8) & 0xFF, k);     // G
-    px[n * 3 + 1] = scaled((c >> 16) & 0xFF, k);    // R
-    px[n * 3 + 2] = scaled(c & 0xFF, k);            // B
-  }
-  // v8.0.0: a channel that is lit never rounds down to off. At "Night" brightness (10)
-  // anything under 24 would otherwise vanish - and at every brightness the menus' dim
-  // segments (level 1 after gamma) did.
-  static uint8_t scaled(uint8_t v, uint16_t k) {
-    uint8_t s = (uint8_t)((v * k) >> 8);
-    return (v && !s) ? 1 : s;
-  }
-  void setPixelColor(uint16_t n, uint8_t r, uint8_t g, uint8_t b) { setPixelColor(n, Color(r, g, b)); }
+  uint32_t droppedFrames = 0;
+
+  // ---- colors ----
   static uint32_t Color(uint8_t r, uint8_t g, uint8_t b) {
     return ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
   }
-  // HSV with hue 0..65535 once round the wheel: 0 red, 21845 green, 43690 blue
+  // hue: 0 = red, 21845 = green, 43690 = blue, 65535 = back to red
   static uint32_t ColorHSV(uint16_t hue, uint8_t sat = 255, uint8_t val = 255) {
     uint32_t h6 = (uint32_t)hue * 6;
     uint8_t sector = (h6 >> 16) % 6;
-    uint16_t f = (h6 >> 8) & 0xFF;                       // position inside the sector
+    uint16_t f = (h6 >> 8) & 0xFF;                       // the place inside the sector
     uint8_t p = (uint16_t)val * (255 - sat) / 255;
     uint8_t q = (uint16_t)val * (255 - (uint16_t)sat * f / 255) / 255;
     uint8_t t = (uint16_t)val * (255 - (uint16_t)sat * (255 - f) / 255) / 255;
@@ -114,120 +59,158 @@ public:
       default: return Color(val, p, q);
     }
   }
-  uint32_t gamma32(uint32_t c) const {                   // gamma 2.6, per channel
-    return ((uint32_t)gammaTab[(c >> 16) & 0xFF] << 16) |
-           ((uint32_t)gammaTab[(c >> 8) & 0xFF] << 8) | gammaTab[c & 0xFF];
+  // Makes steps in brightness look even to the eye.
+  uint32_t gamma32(uint32_t c) const {
+    return Color(gammaTable[(c >> 16) & 0xFF], gammaTable[(c >> 8) & 0xFF], gammaTable[c & 0xFF]);
   }
+
+  // ---- drawing ----
+  void setBrightness(uint8_t b) { brightness = b; }      // for the pixels set from now on
+  uint8_t getBrightness() const { return brightness; }
+  void setPixelColor(int n, uint32_t c) { setPixel(front, n, c); }
+  void clear() {
+    memset(front, 0, sizeof front);
+    if (rear == REAR_OWN) memset(rearOwn, 0, sizeof rearOwn);
+  }
+
+  // The rear strip shows the front's picture, stays dark, or shows its own picture, drawn
+  // with setRearPixelColor(). Opening another screen goes back to the user's setting.
+  enum RearMode : uint8_t { REAR_MIRROR, REAR_OFF, REAR_OWN };
+  void setRearMode(RearMode mode) {
+    rear = mode;
+    if (mode != REAR_MIRROR) memset(rearOwn, 0, sizeof rearOwn);
+  }
+  RearMode rearMode() const { return rear; }
+  void setRearPixelColor(int n, uint32_t c) { if (rear == REAR_OWN) setPixel(rearOwn, n, c); }
+
+  // What the strips are sent: green, red, blue for each LED, with the brightness applied.
+  const uint8_t* frontPixels() const { return front; }
+  const uint8_t* rearPixels() const { return rear == REAR_MIRROR ? front : rearOwn; }
+
+  // ---- sending a frame: about 1.3 ms ----
   void show() {
     if (!ok) return;
-    uint8_t keep = currentJob; currentJob = JOB_LEDS;
-    while ((uint32_t)(micros() - lastEnd) < 300) {}       // WS2812B latch: >= 280 us LOW
-    rmt_transmit_config_t tc = {};
-    tc.loop_count = 0;
-    tc.flags.eot_level = 0;                               // lines idle LOW after the frame
-    tc.flags.queue_nonblocking = 1;                       // never wait for a free slot
-    bool good = true;
-    for (int k = 0; k < 2; k++)                           // both strips at once, ~1.3 ms
-      if (rmt_transmit(ch[k], enc[k], (k == 1 && rear != REAR_MIRROR) ? px2 : px, sizeof px, &tc) != ESP_OK) good = false;
-    // The frame needs 1.3 ms. 50 ms covers a flash write holding off the refill interrupt;
-    // past that, the frame is lost and the channels are restarted, rather than waiting forever.
-    for (int k = 0; k < 2; k++)
-      if (rmt_tx_wait_all_done(ch[k], 50) != ESP_OK) good = false;
-    if (!good) recover();
-    lastEnd = micros();
-    currentJob = keep;
+    JobNote note(JOB_LEDS);
+    while (micros() - lastFrameEnd < 300) {}              // the LEDs take a pause of 280 us as "frame done"
+    rmt_transmit_config_t config = {};
+    config.loop_count = 0;
+    config.flags.eot_level = 0;                           // the data line rests LOW between frames
+    config.flags.queue_nonblocking = 1;
+    bool sent = true;
+    for (int s = 0; s < 2; s++) {
+      if (rmt_transmit(channel[s], encoder[s], s ? rearPixels() : front, sizeof front, &config) != ESP_OK) sent = false;
+    }
+    for (int s = 0; s < 2; s++) {                         // 50 ms leaves room for a write to flash
+      if (rmt_tx_wait_all_done(channel[s], 50) != ESP_OK) sent = false;
+    }
+    if (!sent) restartChannels();
+    lastFrameEnd = micros();
   }
+
 private:
-  uint8_t px[NUM_LEDS * 3];
-  uint8_t px2[NUM_LEDS * 3] = {0};      // v9.0.0: the rear strip's own picture (REAR_OFF: all dark)
-  uint8_t rear = REAR_MIRROR;
-  uint8_t gammaTab[256];
+  uint8_t front[NUM_LEDS * 3] = {0};
+  uint8_t rearOwn[NUM_LEDS * 3] = {0};
+  RearMode rear = REAR_MIRROR;
+  uint8_t gammaTable[256];
   uint8_t brightness = 255;
   bool ok = false;
-  uint32_t lastEnd = 0, lastStallMsg = 0;
-  rmt_channel_handle_t ch[2] = {nullptr, nullptr};
-  rmt_encoder_handle_t enc[2] = {nullptr, nullptr};
-  uint16_t memSyms[2] = {0, 0};
+  uint32_t lastFrameEnd = 0, lastComplaint = 0;
+  rmt_channel_handle_t channel[2] = {nullptr, nullptr};
+  rmt_encoder_handle_t encoder[2] = {nullptr, nullptr};
 
-  // One TX channel at 10 MHz (0.1 us ticks). 96 symbols uses two of the S3's 48-symbol
-  // blocks; if they're taken, fall back to one.
-  bool makeChannel(int k, int pin) {
-    rmt_tx_channel_config_t c = {};
-    c.gpio_num = (gpio_num_t)pin;
-    c.clk_src = RMT_CLK_SRC_DEFAULT;
-    c.resolution_hz = 10000000;
-    c.trans_queue_depth = 2;
-    c.intr_priority = 0;
-    c.flags.init_level = 0;                               // LOW before the first frame
-    const uint16_t sizes[2] = {96, 48};
-    for (uint16_t n : sizes) {
-      c.mem_block_symbols = n;
-      if (rmt_new_tx_channel(&c, &ch[k]) == ESP_OK) { memSyms[k] = n; break; }
-      ch[k] = nullptr;
-    }
-    if (!ch[k]) return false;
-    rmt_bytes_encoder_config_t e = {};
-    e.bit0.level0 = 1; e.bit0.duration0 = 4;              // a 0: high 0.4 us,
-    e.bit0.level1 = 0; e.bit0.duration1 = 8;              //      then low 0.8 us
-    e.bit1.level0 = 1; e.bit1.duration0 = 8;              // a 1: high 0.8 us,
-    e.bit1.level1 = 0; e.bit1.duration1 = 4;              //      then low 0.4 us
-    e.flags.msb_first = 1;                                // WS2812B: G, R, B, each MSB first
-    if (rmt_new_bytes_encoder(&e, &enc[k]) != ESP_OK) return false;
-    return rmt_enable(ch[k]) == ESP_OK;
+  void setPixel(uint8_t* picture, int n, uint32_t c) {
+    if (n < 0 || n >= NUM_LEDS) return;
+    picture[n * 3 + 0] = dimmed((c >> 8) & 0xFF);
+    picture[n * 3 + 1] = dimmed((c >> 16) & 0xFF);
+    picture[n * 3 + 2] = dimmed(c & 0xFF);
+  }
+  // A light that is on never becomes 0, even at the lowest brightness.
+  uint8_t dimmed(uint8_t level) const {
+    uint8_t d = (uint8_t)((level * (brightness + 1)) >> 8);
+    return (level && !d) ? 1 : d;
   }
 
-  // A frame didn't finish (or couldn't start): stop both channels, which hands back the
-  // stuck frame, and start them again. If a channel won't restart, rebuild it.
-  void recover() {
-    stalls++;
-    for (int k = 0; k < 2; k++) {
-      rmt_disable(ch[k]);
-      if (enc[k]) rmt_encoder_reset(enc[k]);
-      if (rmt_enable(ch[k]) == ESP_OK) continue;
-      if (enc[k]) { rmt_del_encoder(enc[k]); enc[k] = nullptr; }
-      if (ch[k])  { rmt_del_channel(ch[k]);  ch[k] = nullptr; }
-      if (!makeChannel(k, k ? PIN_REAR_STRIP : PIN_FRONT_STRIP)) ok = false;
+  bool startChannel(int s) {
+    rmt_tx_channel_config_t config = {};
+    config.gpio_num = (gpio_num_t)(s ? PIN_REAR_STRIP : PIN_FRONT_STRIP);
+    config.clk_src = RMT_CLK_SRC_DEFAULT;
+    config.resolution_hz = 10000000;                      // one tick = 0.1 us
+    config.trans_queue_depth = 2;
+    config.intr_priority = 0;
+    config.flags.init_level = 0;
+    channel[s] = nullptr;
+    for (size_t size : {96, 48}) {                        // a bigger buffer is steadier; 48 always fits
+      config.mem_block_symbols = size;
+      if (rmt_new_tx_channel(&config, &channel[s]) == ESP_OK) break;
+      channel[s] = nullptr;
     }
-    uint32_t now = millis();
+    if (!channel[s]) return false;
+
+    rmt_bytes_encoder_config_t bits = {};
+    bits.bit0.level0 = 1; bits.bit0.duration0 = 4;        // a 0 is HIGH for 0.4 us, then LOW for 0.8 us
+    bits.bit0.level1 = 0; bits.bit0.duration1 = 8;
+    bits.bit1.level0 = 1; bits.bit1.duration0 = 8;        // a 1 is HIGH for 0.8 us, then LOW for 0.4 us
+    bits.bit1.level1 = 0; bits.bit1.duration1 = 4;
+    bits.flags.msb_first = 1;
+    if (rmt_new_bytes_encoder(&bits, &encoder[s]) != ESP_OK) return false;
+    return rmt_enable(channel[s]) == ESP_OK;
+  }
+
+  // Stopping a channel hands back the stuck frame. One that won't start again is made anew.
+  void restartChannels() {
+    droppedFrames++;
+    for (int s = 0; s < 2; s++) {
+      rmt_disable(channel[s]);
+      if (encoder[s]) rmt_encoder_reset(encoder[s]);
+      if (rmt_enable(channel[s]) == ESP_OK) continue;
+      if (encoder[s]) { rmt_del_encoder(encoder[s]); encoder[s] = nullptr; }
+      if (channel[s]) { rmt_del_channel(channel[s]); channel[s] = nullptr; }
+      if (!startChannel(s)) ok = false;
+    }
     if (!ok) Serial.println("LED driver: a channel won't restart - the strips are off until a reset");
-    else if (now - lastStallMsg >= 1000) {
-      lastStallMsg = now;
+    else if (millis() - lastComplaint >= 1000) {
+      lastComplaint = millis();
       Serial.printf("LED driver: a frame didn't finish in 50 ms - channels restarted (%lu so far)\n",
-                    (unsigned long)stalls);
+                    (unsigned long)droppedFrames);
     }
   }
 };
 
 LedStrips strip;
 
-// ============================================================================
-// LED helpers
-// ============================================================================
-void glowAt(float p, uint32_t color, float halfw) {
-  int base = (int)floorf(p);
-  for (int i = base - 2; i <= base + 3; i++) {
-    if (i < 0 || i >= NUM_LEDS) continue;
-    float w = 1.0f - fabsf((float)i - p) / halfw;
-    if (w <= 0) continue;
-    uint8_t r = (uint8_t)(((color >> 16) & 0xFF) * w);
-    uint8_t g = (uint8_t)(((color >> 8) & 0xFF) * w);
-    uint8_t b = (uint8_t)((color & 0xFF) * w);
-    strip.setPixelColor(i, strip.gamma32(strip.Color(r, g, b)));
+void applyBrightness() { strip.setBrightness(allowedBrightness(settings.brightness)); }
+void applyRearStrip() { strip.setRearMode(settings.rearStripOff ? LedStrips::REAR_OFF : LedStrips::REAR_MIRROR); }
+
+// ---- drawing helpers ----
+// A color as you would mix it on a computer screen. (strip.Color() is the raw level of each LED.)
+uint32_t ledColor(uint8_t r, uint8_t g, uint8_t b) { return strip.gamma32(strip.Color(r, g, b)); }
+
+// The same color, darker: share 0 = off, 1 = unchanged.
+uint32_t dimColor(uint32_t c, float share) {
+  share = constrain(share, 0.0f, 1.0f);
+  return strip.Color((uint8_t)(((c >> 16) & 0xFF) * share),
+                     (uint8_t)(((c >> 8) & 0xFF) * share),
+                     (uint8_t)((c & 0xFF) * share));
+}
+
+// Lights the LEDs from..to. Any part beyond the strip is left out.
+void fillLeds(int from, int to, uint32_t color) {
+  for (int i = max(from, 0); i <= min(to, LAST_LED); i++) strip.setPixelColor(i, color);
+}
+
+// A soft light at any place, also between two LEDs. `reach`: how many LEDs it spreads to each side.
+void glowAt(float place, uint32_t color, float reach) {
+  int near = (int)floorf(place);
+  for (int i = near - 2; i <= near + 3; i++) {
+    float share = 1.0f - fabsf((float)i - place) / reach;
+    if (share > 0) strip.setPixelColor(i, strip.gamma32(dimColor(color, share)));
   }
 }
 
-// light LEDs lo..hi (clipped to the strip) in one color
-void fillLeds(int lo, int hi, uint32_t color) {
-  if (lo < 0) lo = 0;
-  if (hi > NUM_LEDS - 1) hi = NUM_LEDS - 1;
-  for (int i = lo; i <= hi; i++) strip.setPixelColor(i, color);
-}
-uint32_t dimColor(uint32_t c, float k) {
-  if (k < 0) k = 0;
-  if (k > 1) k = 1;
-  return strip.Color((uint8_t)(((c >> 16) & 0xFF) * k), (uint8_t)(((c >> 8) & 0xFF) * k), (uint8_t)((c & 0xFF) * k));
-}
-// a cheap, repeatable 0..1 noise value for flicker effects
+// The hue of an LED when the strip is a rainbow, from red at the left to violet at the right.
+uint16_t rainbowHue(int led) { return led * 54613UL / LAST_LED; }
+
+// For flames and sparks: a number from 0 to 1 that looks random, the same each time for the same a and b.
 float flicker(uint32_t a, uint32_t b) {
   uint32_t h = a * 374761393UL + b * 668265263UL;
   h = (h ^ (h >> 13)) * 1274126177UL;

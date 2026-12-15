@@ -1,74 +1,116 @@
+// The display: 128 x 64 dots, on or off.
+//
+// Draw with the U8g2 library (github.com/olikraus/u8g2/wiki) between oled.clearBuffer() and
+// oled.sendBuffer(), or use the helpers below. y is the line the letters stand on, 0 = top.
 #pragma once
+#include <U8g2lib.h>
+#include "hang_guard.h"
 
-// ---- display: pick ONE (clock IO16, data IO15) ----
-// typedef U8G2_SSD1306_128X64_NONAME_F_HW_I2C OledBase;  // 0.96" SSD1306
-typedef U8G2_SH1106_128X64_NONAME_F_HW_I2C OledBase;       // 1.3" SH1106 (yours)
-// v7.5.2: the same display, with sendBuffer() marking the hang guard's breadcrumb
-class TiltRailOled : public OledBase {
+// A different display? Put its U8g2 class here. (For a 0.96" one that is
+// U8G2_SSD1306_128X64_NONAME_F_HW_I2C.)
+typedef U8G2_SH1106_128X64_NONAME_F_HW_I2C DisplayDriver;
+
+class Display : public DisplayDriver {
 public:
-#if HANDHELD
-  TiltRailOled() : OledBase(U8G2_R2, U8X8_PIN_NONE, 16, 15) {}   // v7.5.3: pins-down OLED (G2, E2), picture turned 180 degrees
-#else
-  TiltRailOled() : OledBase(U8G2_R0, U8X8_PIN_NONE, 16, 15) {}
-#endif
-  void sendBuffer() { uint8_t k = currentJob; currentJob = JOB_DISPLAY; OledBase::sendBuffer(); currentJob = k; }
+  Display() : DisplayDriver(HANDHELD ? U8G2_R2 : U8G2_R0, U8X8_PIN_NONE, PIN_SCL, PIN_SDA) {}
+  void sendBuffer() {                         // takes about 25 ms
+    JobNote note(JOB_DISPLAY);
+    DisplayDriver::sendBuffer();
+  }
 };
-TiltRailOled oled;
+Display oled;
+const uint8_t NORMAL_CONTRAST = 0xCF;
 
-// ============================================================================
-// OLED helpers
-// ============================================================================
-// v8.0.0: text that always fits. The screen is 128 pixels wide: 21 characters of the
-// 6x10 font. Messages longer than that are wrapped at spaces, never left to run off.
-// Screen text is plain ASCII only: the "_tr" fonts hold nothing else.
-const uint8_t OLED_CONTRAST = 0xCF;          // U8g2's own setting for this display
-void drawCentered(const char* s, int y) {
-  int w = oled.getStrWidth(s);
-  oled.drawStr(w >= 128 ? 0 : (128 - w) / 2, y, s);
+const uint8_t* const FONT_BIG    = u8g2_font_ncenB14_tr;
+const uint8_t* const FONT_TITLE  = u8g2_font_ncenB10_tr;
+const uint8_t* const FONT_BOLD   = u8g2_font_7x13B_tr;
+const uint8_t* const FONT_TEXT   = u8g2_font_6x10_tr;        // 21 letters on a line
+const uint8_t* const FONT_SMALL  = u8g2_font_5x7_tr;         // 25 letters on a line
+const uint8_t* const FONT_NUMBER = u8g2_font_10x20_tr;
+const uint8_t* const FONT_DIGITS = u8g2_font_logisoso24_tn;  // very big digits, no letters
+
+// The simulator (tests/sim) sets this to list every text that doesn't fit.
+#ifndef SIM_NOTE
+#define SIM_NOTE(problem, text)
+#endif
+
+void drawCentered(const char* text, int y) {
+  oled.drawStr(max((128 - oled.getStrWidth(text)) / 2, 0), y, text);
 }
-// Break s into lines no wider than maxW pixels in the current font. Returns how many
-// lines (at most maxLines); a single word wider than the screen is cut.
-int wrapText(const char* s, char out[][26], int maxLines, int maxW) {
-  int n = 0; char line[26] = "";
-  const char* p = s;
-  while (*p && n < maxLines) {
-    while (*p == ' ') p++;
-    if (!*p) break;
-    const char* e = p; while (*e && *e != ' ') e++;
-    int wl = (int)(e - p); if (wl > 25) wl = 25;
-    char word[26]; memcpy(word, p, wl); word[wl] = 0;
-    char trial[54];
-    if (line[0]) snprintf(trial, sizeof trial, "%s %s", line, word);
-    else snprintf(trial, sizeof trial, "%s", word);
-    if (strlen(trial) <= 25 && oled.getStrWidth(trial) <= maxW) { strcpy(line, trial); p = e; }
-    else if (line[0]) { strcpy(out[n++], line); line[0] = 0; }      // this word starts the next line
-    else {                                                          // one word, too wide: cut it
-      while (wl > 1 && oled.getStrWidth(word) > maxW) word[--wl] = 0;
-      strcpy(out[n++], word); p += wl;
+void drawCentered(const char* text, int y, const uint8_t* font) {
+  oled.setFont(font);
+  drawCentered(text, y);
+}
+
+// Picks the biggest of three fonts in which `text` is at most `width` dots wide.
+void setFontToFit(const char* text, int width) {
+  for (const uint8_t* font : {FONT_TITLE, FONT_BOLD, FONT_TEXT}) {
+    oled.setFont(font);
+    if (oled.getStrWidth(text) <= width) return;
+  }
+}
+void drawTitle(const char* title, int y) {
+  setFontToFit(title, 126);
+  drawCentered(title, y);
+}
+
+// Splits a text at its spaces into lines of at most `width` dots in the current font.
+// Returns how many lines it made.
+const int LINE_SIZE = 26;                     // 25 letters and the 0 that ends a text
+int wrapText(const char* text, char lines[][LINE_SIZE], int maxLines, int width) {
+  const char* rest = text;
+  char line[LINE_SIZE] = "";
+  int count = 0;
+  while (count < maxLines) {
+    while (*rest == ' ') rest++;
+    if (!*rest) break;
+    int fullLength = strcspn(rest, " ");
+    int length = min(fullLength, LINE_SIZE - 1);
+    char word[LINE_SIZE], longer[2 * LINE_SIZE];
+    snprintf(word, sizeof word, "%.*s", length, rest);
+    snprintf(longer, sizeof longer, "%s%s%s", line, line[0] ? " " : "", word);
+
+    if (strlen(longer) < LINE_SIZE && oled.getStrWidth(longer) <= width) {
+      strcpy(line, longer);                   // the word fits on this line
+      rest += fullLength;
+    } else if (line[0]) {
+      strcpy(lines[count++], line);           // the word starts the next line
+      line[0] = 0;
+    } else {                                  // a word wider than the screen is cut in two
+      while (length > 1 && oled.getStrWidth(word) > width) word[--length] = 0;
+      strcpy(lines[count++], word);
+      rest += length;
     }
   }
-  if (line[0] && n < maxLines) { strcpy(out[n++], line); line[0] = 0; }
-  while (*p == ' ') p++;
-  if (*p || line[0]) { SIM_NOTE("text cut", s); }
-  return n;
+  if (line[0] && count < maxLines) {
+    strcpy(lines[count++], line);
+    line[0] = 0;
+  }
+  while (*rest == ' ') rest++;
+  if (*rest || line[0]) { SIM_NOTE("text cut", text); }
+  return count;
 }
-// A title in the bold font, or in a narrower bold one when it is too wide.
-void drawTitle(const char* a, int y) {
-  oled.setFont(u8g2_font_ncenB10_tr);
-  if (oled.getStrWidth(a) > 126) oled.setFont(u8g2_font_7x13B_tr);
-  if (oled.getStrWidth(a) > 126) oled.setFont(u8g2_font_6x10_tr);
-  drawCentered(a, y);
+
+// Up to three lines of text below a title, centered.
+void drawBody(const char* text) {
+  oled.setFont(FONT_TEXT);
+  char lines[3][LINE_SIZE];
+  int count = wrapText(text, lines, 3, 126);
+  int y = count <= 1 ? 46 : count == 2 ? 42 : 38;
+  for (int i = 0; i < count; i++) drawCentered(lines[i], y + i * 12);
 }
-// Up to 3 centered lines of body text, wrapped, laid out below a title.
-void drawBody(const char* b) {
-  oled.setFont(u8g2_font_6x10_tr);
-  char ln[3][26]; int n = wrapText(b, ln, 3, 126);
-  int y0 = n <= 1 ? 46 : n == 2 ? 42 : 38;
-  for (int k = 0; k < n; k++) drawCentered(ln[k], y0 + k * 12);
-}
-void showMessage(const char* a, const char* b) {
+
+// A whole screen: a title and a short text.
+void showMessage(const char* title, const char* text) {
   oled.clearBuffer();
-  drawTitle(a, 24);
-  drawBody(b);
+  drawTitle(title, 24);
+  drawBody(text);
   oled.sendBuffer();
+}
+
+// A bar that fills from left to right as `share` goes from 0 to 1.
+void drawProgressBar(int y, float share, int height = 6) {
+  int filled = 100 * constrain(share, 0.0f, 1.0f);
+  oled.drawFrame(14, y, 100, height);
+  if (filled) oled.drawBox(14, y, filled, height);
 }

@@ -53,7 +53,7 @@ namespace simw {
   // A POST to the relay is kept in lastPostBody and answered with postCode and postAnswer.
   std::string boardsText, lastPostUrl, lastPostBody, lastSigned, postAnswer, syncDev = "5150abcdef01";
   int postCode = -1, posts = 0, syncKeysMade = 0; bool signOk = true;
-  int httpPostText(const char* url, const String& body, String& out) {
+  int httpsPost(const char* url, const String& body, String& out) {
     lastPostUrl = url; lastPostBody = body.c_str(); posts++;
     if (postCode < 0) return -1;
     out = String(postAnswer.c_str()); return postCode;
@@ -64,14 +64,14 @@ namespace simw {
     syncKeysMade++; return true;
   }
   bool syncSign(const char* msg, uint8_t* sig) { lastSigned = msg; for (int i = 0; i < 64; i++) sig[i] = (uint8_t)(200 - i); return signOk; }
-  int httpGetText(const char* url, String& out) {
+  int httpsGet(const char* url, String& out) {
     lastUrl = url;
     if (strstr(url, "scores.json")) { if (boardsText.empty()) return -1; out = String(boardsText.c_str()); return 200; }
     if (manifest.empty()) return -1;
     if (manifest == "404") return 404;
     out = String(manifest.c_str()); return 200;
   }
-  const char* fwInstall(const char* url, uint32_t, const char*, const char*) { lastFwUrl = url; return fwResult; }
+  const char* installFirmware(const char* url, uint32_t, const char*, const char*) { lastFwUrl = url; return fwResult; }
   // v9.0.0: sound. The speaker builds' mixer runs here whenever something is sounding, so
   // every scenario exercises it; `audioCap` keeps the samples (for WAV files and checks).
   std::vector<int16_t> audioCap; bool audioCapOn = false, audioOn = false, audioRinging = false;
@@ -80,7 +80,7 @@ namespace simw {
   std::string serialIn, serialLog;
   std::map<std::string, std::map<std::string, std::string>> nvs; int nvsWrites = 0; std::map<std::string, int> nvsKeyWrites;
   uint32_t stripFrames = 0, oledFrames = 0; bool oledOn = false; int oledContrast = 0xCF;
-  uint8_t screen[64][128];
+  uint8_t oledDots[64][128];
   struct Tone { uint32_t hz; int duty; } buzzer = {0, 0}; uint32_t toneChanges = 0;
 
   // a player's hands: either a fixed tilt, or steering the ball to a goal the way a person
@@ -145,12 +145,13 @@ namespace simw {
   void audioStepMs() {
 #if HAS_SPEAKER
     if (!audioOn) return;
-    uint32_t k = synth::kicks;
+    uint32_t k = mixer::requests;
     if (k == audioKicksSeen && !audioRinging) { if (audioCapOn) { audioFrac += 22.05; int n = (int)audioFrac; audioFrac -= n; audioCap.insert(audioCap.end(), n, 0); } return; }
     audioKicksSeen = k;
     audioFrac += 22.05; int n = (int)audioFrac; audioFrac -= n;
     int16_t buf[32];
-    audioRinging = synth::render(buf, n);
+    mixer::render(buf, n);
+    audioRinging = mixer::playing();
     for (int i = 0; i < n; i++) { int a = buf[i] < 0 ? -buf[i] : buf[i]; if (a > audioPeak) audioPeak = a; }
     audioSamples += n;
     if (audioCapOn) audioCap.insert(audioCap.end(), buf, buf + n);
@@ -224,11 +225,11 @@ namespace simw {
   void note(const char* tag, const char* text) {
     std::string key = std::string(tag) + "|" + text;
     if (noteCount[key]++ > 0) return;                    // each distinct finding once
-    findings.push_back({tag, text, scrName((uint8_t)scr), us / 1000});
+    findings.push_back({tag, text, screen->name, us / 1000});
   }
   std::set<std::string> strings;
   void textCheck(const char* s, int x, int y, int w, bool clipped) {
-    strings.insert(std::string(scrName((uint8_t)scr)) + "\t" + s);
+    strings.insert(std::string(screen->name) + "\t" + s);
     // v8.0.1: the OS's old name must not be drawn anywhere ("LUMEN" alone is the game Lumen Chase's title)
     if (strstr(s, "LUMEN OS") || strstr(s, "LumenOS") || strstr(s, "Lumen OS") || strstr(s, "LUMEN-")) note("old OS name on screen", s);
     for (const char* p = s; *p; p++) if ((unsigned char)*p < 32 || (unsigned char)*p > 126) { note("non-ASCII text", s); break; }
@@ -259,13 +260,13 @@ namespace sim {
     const int W = 262, H = 158; static uint8_t img[H][W][3];
     memset(img, 18, sizeof img);
     for (int y = 0; y < 64; y++) for (int x = 0; x < 128; x++) {
-      uint8_t on = simw::oledOn && simw::screen[y][x];
+      uint8_t on = simw::oledOn && simw::oledDots[y][x];
       for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) {
         uint8_t* p = img[2 + y * 2 + dy][3 + x * 2 + dx];
         p[0] = on ? 120 : 0; p[1] = on ? 215 : 0; p[2] = on ? 255 : 0;
       }
     }
-    uint8_t* px = strip.getPixels();
+    const uint8_t* px = strip.frontPixels();
     for (int i = 0; i < NUM_LEDS; i++) {
       double g = px[i * 3] / 255.0, r = px[i * 3 + 1] / 255.0, b = px[i * 3 + 2] / 255.0;
       if (!simw::busLive) r = g = b = 0;
@@ -286,16 +287,16 @@ namespace sim {
   // loop() has to come round quickly: while it waits, the ball, the lights and the game stand still
   const uint32_t FREEZE_MS = 100;
   void oneLoop() {
-    uint64_t t0 = simw::us; auto before = scr;
+    uint64_t t0 = simw::us; auto before = screen;
     simw::longJob = false;
     loop();
     if (simw::us - t0 > FREEZE_MS * 1000 && !simw::longJob) {
-      char b[60]; snprintf(b, sizeof b, "%s -> %s: %d ms", scrName((uint8_t)before), scrName((uint8_t)scr), (int)((simw::us - t0) / 1000));
+      char b[60]; snprintf(b, sizeof b, "%s -> %s: %d ms", before->name, screen->name, (int)((simw::us - t0) / 1000));
       simw::note("everything stood still", b);
     }
-    uint64_t d = simw::us - t0; if (d > maxLoopUs) { maxLoopUs = d; maxLoopWhere = std::string(scrName((uint8_t)before)) + " -> " + scrName((uint8_t)scr); }
+    uint64_t d = simw::us - t0; if (d > maxLoopUs) { maxLoopUs = d; maxLoopWhere = std::string(before->name) + " -> " + screen->name; }
     loops++;
-    if (simw::busLive && battery::iLed > maxAmps) maxAmps = battery::iLed;
+    if (simw::busLive && battery::ledAmps > maxAmps) maxAmps = battery::ledAmps;
     if (perLoop) perLoop();
   }
   void run(uint32_t forMs) { uint64_t end = simw::us + (uint64_t)forMs * 1000; while (simw::us < end) oneLoop(); }
@@ -312,7 +313,7 @@ namespace sim {
   void goTo(double x) { player.seek = true; player.goal = x; }
   void tilt(double a) { player.seek = false; player.tilt = a; }
   void level() { player.seek = false; player.tilt = 0; }
-  double segCenter(int item, int count) { int a, b; itemLeds(item, count, a, b); return (a + b) / 2.0; }
+  double segCenter(int item, int count) { LedRange leds = itemLeds(item, count); return (leds.first + leds.last) / 2.0; }
   // roll to a menu item and wait for it to be picked; true if the screen then satisfies `after`
   // v9.2.0: where things are in Settings (6 items)
   const int SET_IN_MAIN = 2;                           // Settings is the main menu's third item
@@ -320,7 +321,7 @@ namespace sim {
   bool pick(int item, int count, const std::function<bool()>& after, uint32_t timeoutMs = 9000) {
     goTo(segCenter(item, count));
     bool picked = runUntil(after, timeoutMs);
-    while (picked && !scrEntered) oneLoop();             // the new screen opens a moment later
+    while (picked && !entered) oneLoop();             // the new screen opens a moment later
     return picked;
   }
 

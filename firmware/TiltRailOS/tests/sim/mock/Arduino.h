@@ -7,6 +7,7 @@
 #include <cstring>
 #include <cmath>
 #include <cstdarg>
+#include <algorithm>
 #include <string>
 #include <map>
 #include <vector>
@@ -16,6 +17,13 @@
 #define ESP32 1
 typedef bool boolean;
 typedef uint8_t byte;
+
+// As in the real core: both values of a min() or max() have to be of the same type.
+using std::abs;
+using std::max;
+using std::min;
+using std::round;
+#define constrain(amt, low, high) ((amt) < (low) ? (low) : ((amt) > (high) ? (high) : (amt)))
 
 // ---- the simulator's side (sim_main.cpp) ----
 namespace simw {
@@ -94,8 +102,8 @@ public:
   bool startsWith(const char* c) const { return c && s.compare(0, strlen(c), c) == 0; }
 };
 
-namespace simw { int httpGetText(const char* url, String& out); const char* fwInstall(const char* url, uint32_t size, const char* sha, const char* sig);
-  int httpPostText(const char* url, const String& body, String& out);                     // v9.1.0
+namespace simw { int httpsGet(const char* url, String& out); const char* installFirmware(const char* url, uint32_t size, const char* sha, const char* sig);
+  int httpsPost(const char* url, const String& body, String& out);                     // v9.1.0
   bool syncKeyMake(uint8_t* priv, uint8_t* pub); bool syncSign(const char* msg, uint8_t* sig); extern std::string syncDev; }
 
 // ---- Serial ----

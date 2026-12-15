@@ -1,213 +1,270 @@
-#pragma once
-
-// ============================================================================
-// RAILS - which rail module is fitted, and its calibration (v8.0.0)
-// ============================================================================
-// A G2's rail module can be swapped, and every printed rail has its own resistance, so a
-// calibration belongs to one module. The firmware can tell modules apart with no ball on
-// the rails: rail A sits between R8 (to 3.3 V) and R9 (to ground), so the voltage at its
-// top, which the sampler already reads on IO2, depends on the rail's resistance
-// (4.96 k reads about 2.60 V and 6.61 k about 2.73 V on the factory R8 / R9). That reading
-// is the module's "fingerprint".
+// Which rails are fitted, and their calibration.
 //
-//   - Up to 4 modules keep a calibration each (plus the one before it, for Undo).
-//   - At boot the fingerprint picks the matching module. No match -> Calibrate runs
-//     before anything else. So does a first boot.
-//   - The top voltage also follows the 3.3 V rail, which sags when the cell is nearly
-//     flat. Below 3.55 V on battery the fingerprint isn't trusted: the module used last
-//     is kept.
-//   - Position itself stays ratiometric (wiper / top), so a wrong match costs little:
-//     30 % more rail resistance moves the low end by under 1 LED.
-//   - With nothing saved, an estimate made from the fingerprint stands in, so the ball's
-//     light is roughly right even before the first calibration.
+// The rails of a TiltRail can be swapped, and every printed pair has its own resistance, so each
+// pair needs its own calibration. The program recognizes a pair by the voltage at the top of its
+// powered rail, which depends on that resistance: 2.60 V at 4.96 k, 2.73 V at 6.61 k.
+//
+// Four pairs are remembered, each with the calibration before the present one, for Undo
+// Calibrate. An unknown pair has to be calibrated before anything else. Until then an estimate
+// is used, so the light follows the ball roughly from the start.
+#pragma once
+#include "ball_sensing.h"
+
 namespace rails {
   const int SLOTS = 4;
-  const uint16_t FP_TOL_MV   = 45;      // a module matches within this (about 9 % of rail resistance)
-  const uint16_t TOP_OPEN_MV = 2950;    // top above this: no rail fitted, or R8 / R9 far too small for it
-  const float    FP_TRUST_V  = 3.55f;   // on battery, the fingerprint is believed above this
-  const float    EST_HI = 0.965f;       // wiper / top with the ball at the head (R8) end stop
-  const float    EST_R9_OVER_R8 = 0.33f;  // every row of the README's jumper table keeps about this ratio
+  const uint16_t SAME_PAIR_MV = 45;           // about 9 % of the resistance
+  const uint16_t NO_RAILS_MV = 2950;          // a higher top voltage: no rails are fitted
+  const float MIN_SPAN = 400.0f;              // two end readings closer than this are no calibration
 
   struct Slot {
-    uint16_t fp;                         // top of rail A in mV when calibrated; 0 = empty
-    float a, b;                          // counts with the ball resting at the left / right end stop
-    float pa, pb;                        // the calibration before this one (equal = none)
-    uint16_t lowMv;                      // the wiper in mV at the weaker end, for the presence threshold
-    uint32_t stamp;                      // boot count when last used: the oldest slot is reused first
-  };
-  Slot slot[SLOTS];
-  int active = -1, lastActive = -1;
-  uint32_t boots = 0;
-  enum : uint8_t { ST_UNKNOWN, ST_OK, ST_NEED_CAL, ST_OPEN, ST_SENSOR_OFF, ST_ESTIMATE };
-  uint8_t state = ST_UNKNOWN;
-  bool firstEver = false;                // NEED_CAL because nothing was ever saved (not a new module)
-  uint16_t topNow = 0;                   // the latest steady reading of rail A's top, mV
-  uint32_t oddT0 = 0;                    // runtime watch: since when the top has disagreed with `state`
+    uint16_t topMv;                           // the pair's top voltage, 0 = the slot is free
+    float left, right;                        // the calibration
+    float oldLeft, oldRight;                  // the one before it
+    uint16_t lowMv;                           // the wiper at the far end
+    uint32_t lastUsed;                        // which start of the device; the oldest slot is reused first
+  } slot[SLOTS];
+  int active = -1;                            // the fitted pair's slot, -1 = none
+  int lastActive = -1;                        // the same, as it is saved
+  uint32_t starts = 0;
 
-  void key(char* k, const char* base, int i) { snprintf(k, 8, "%s%d", base, i); }
+  enum State : uint8_t { UNKNOWN, READY, NEED_CALIBRATION, NO_RAILS, NO_POWER, ESTIMATED };
+  State state = UNKNOWN;
+  bool firstEver = false;                     // nothing was ever calibrated
+  uint16_t topNow = 0;
+
+  // ---- saving ----
+  // Every value is saved under a short name and the number of its slot: fp0, a0, b0...
+  struct Key {
+    char text[8];
+    Key(const char* name, int i) { snprintf(text, sizeof text, "%s%d", name, i); }
+    operator const char*() const { return text; }
+  };
 
   void load() {
-    char k[8];
     prefs.begin("rails", false);
-    boots = prefs.getUInt("boots", 0) + 1;
-    prefs.putUInt("boots", boots);
+    starts = prefs.getUInt("boots", 0) + 1;
+    prefs.putUInt("boots", starts);
     lastActive = prefs.getChar("act", -1);
     for (int i = 0; i < SLOTS; i++) {
-      key(k, "fp", i); slot[i].fp = prefs.getUShort(k, 0);
-      key(k, "a", i);  slot[i].a  = prefs.getFloat(k, 0);
-      key(k, "b", i);  slot[i].b  = prefs.getFloat(k, 0);
-      key(k, "pa", i); slot[i].pa = prefs.getFloat(k, 0);
-      key(k, "pb", i); slot[i].pb = prefs.getFloat(k, 0);
-      key(k, "mv", i); slot[i].lowMv = prefs.getUShort(k, 0);
-      key(k, "st", i); slot[i].stamp = prefs.getUInt(k, 0);
-      if (fabsf(slot[i].a - slot[i].b) < 400.0f) slot[i].fp = 0;      // not a usable calibration
+      Slot& s = slot[i];
+      s.topMv = prefs.getUShort(Key("fp", i), 0);
+      s.left = prefs.getFloat(Key("a", i), 0);
+      s.right = prefs.getFloat(Key("b", i), 0);
+      s.oldLeft = prefs.getFloat(Key("pa", i), 0);
+      s.oldRight = prefs.getFloat(Key("pb", i), 0);
+      s.lowMv = prefs.getUShort(Key("mv", i), 0);
+      s.lastUsed = prefs.getUInt(Key("st", i), 0);
+      if (fabsf(s.left - s.right) < MIN_SPAN) s.topMv = 0;
     }
     prefs.end();
-    if (lastActive >= SLOTS || (lastActive >= 0 && !slot[lastActive].fp)) lastActive = -1;
+    if (lastActive >= SLOTS || (lastActive >= 0 && !slot[lastActive].topMv)) lastActive = -1;
   }
+
   void saveSlot(int i) {
-    char k[8];
-    uint8_t keep = currentJob; currentJob = JOB_SAVING;
+    JobNote note(JOB_SAVING);
+    const Slot& s = slot[i];
     prefs.begin("rails", false);
-    key(k, "fp", i); prefs.putUShort(k, slot[i].fp);
-    key(k, "a", i);  prefs.putFloat(k, slot[i].a);
-    key(k, "b", i);  prefs.putFloat(k, slot[i].b);
-    key(k, "pa", i); prefs.putFloat(k, slot[i].pa);
-    key(k, "pb", i); prefs.putFloat(k, slot[i].pb);
-    key(k, "mv", i); prefs.putUShort(k, slot[i].lowMv);
-    key(k, "st", i); prefs.putUInt(k, slot[i].stamp);
+    prefs.putUShort(Key("fp", i), s.topMv);
+    prefs.putFloat(Key("a", i), s.left);
+    prefs.putFloat(Key("b", i), s.right);
+    prefs.putFloat(Key("pa", i), s.oldLeft);
+    prefs.putFloat(Key("pb", i), s.oldRight);
+    prefs.putUShort(Key("mv", i), s.lowMv);
+    prefs.putUInt(Key("st", i), s.lastUsed);
     prefs.putChar("act", (int8_t)active);
     prefs.end();
-    currentJob = keep;
+    lastActive = active;
   }
   void saveActive() {
     if (active == lastActive) return;
     lastActive = active;
-    prefs.begin("rails", false); prefs.putChar("act", (int8_t)active); prefs.end();
+    prefs.begin("rails", false);
+    prefs.putChar("act", (int8_t)active);
+    prefs.end();
   }
-  int used() { int n = 0; for (int i = 0; i < SLOTS; i++) if (slot[i].fp) n++; return n; }
   void eraseAll() {
-    prefs.begin("rails", false); prefs.clear(); prefs.putUInt("boots", boots); prefs.end();
+    prefs.begin("rails", false);
+    prefs.clear();
+    prefs.putUInt("boots", starts);
+    prefs.end();
     memset(slot, 0, sizeof slot);
     active = lastActive = -1;
   }
 
-  // the saved module closest to this top voltage; -1 when none is within `tol`
-  int match(uint16_t top, uint16_t tol) {
-    int best = -1; uint16_t bestD = 65535;
+  int savedPairs() {
+    int n = 0;
+    for (const Slot& s : slot) if (s.topMv) n++;
+    return n;
+  }
+
+  // ---- recognizing a pair ----
+  // The slot whose top voltage is closest, at most `tolerance` away. -1 = none.
+  int findSlot(uint16_t top, int tolerance) {
+    int best = -1, bestOff = tolerance + 1;
     for (int i = 0; i < SLOTS; i++) {
-      if (!slot[i].fp) continue;
-      uint16_t d = slot[i].fp > top ? slot[i].fp - top : top - slot[i].fp;
-      if (d <= tol && d < bestD) { bestD = d; best = i; }
+      int off = abs((int)slot[i].topMv - top);
+      if (slot[i].topMv && off < bestOff) { best = i; bestOff = off; }
     }
     return best;
   }
 
-  // Where the two end stops should read, worked out from the fingerprint alone.
-  // top / 3.3 V = (rail + R9) / (R8 + rail + R9), and the low end reads R9 / (rail + R9).
-  void estimate(uint16_t top, float& a, float& b) {
-    float t = top / 3300.0f;
-    if (t < 0.55f) t = 0.55f;
-    if (t > 0.88f) t = 0.88f;
-    float lo = EST_R9_OVER_R8 * (1.0f - t) / t + 0.012f;      // + the bit of rail beyond the end stop
-    a = EST_HI * 4095.0f;                                     // left = head = R8 end: the high reading
-    b = lo * 4095.0f;
-  }
-
-  // The presence threshold: 140 mV, lowered only for a rail whose weak end sits close to it.
-  uint16_t presenceFor(uint16_t lowMv) {
-    if (!lowMv || lowMv >= 210) return TOUCH_MV;
-    uint16_t t = (uint16_t)(lowMv * 0.67f);
-    return t < 90 ? 90 : t;
-  }
-
-  // Hand the sense core the calibration that goes with the current state.
-  void apply() {
-    if (active >= 0) { leftEnd = slot[active].a; rightEnd = slot[active].b; touchMv = presenceFor(slot[active].lowMv); return; }
-    estimate((topNow >= RAIL_TOP_MIN_MV && topNow <= TOP_OPEN_MV) ? topNow : 2560, leftEnd, rightEnd);
-    touchMv = TOUCH_MV;
-  }
-
-  bool fpTrusted() {
-    if (digitalRead(PIN_USB_POWER) == LOW) return true;            // on USB the 3.3 V rail is solid
+  // With a nearly empty battery the 3.3 V supply sags, and the top voltage with it. Then it says
+  // nothing about the rails.
+  bool topIsTrusted() {
+    if (usbConnected()) return true;
     float v = batteryPinMv / 1000.0f * settings.batteryDivider;
-    return v < 2.5f || v >= FP_TRUST_V;                        // under 2.5 V: no cell reading at all
+    return v >= 3.55f || v < 2.5f;            // (below 2.5 V: there is no battery)
   }
 
-  // Decide the state from a steady top reading.
-  void evaluate(uint16_t top) {
-    topNow = top; oddT0 = 0; firstEver = false;
-    if (top < RAIL_TOP_MIN_MV)  { state = ST_SENSOR_OFF; active = -1; apply(); return; }
-    if (top > TOP_OPEN_MV) { state = ST_OPEN; active = -1; apply(); return; }
-    int m;
-    if (fpTrusted()) m = match(top, FP_TOL_MV);
-    else m = lastActive >= 0 ? lastActive : match(top, 400);
-    if (m >= 0) {
-      active = m; state = ST_OK;
-      bool dirty = false;
-      if (slot[m].stamp != boots) { slot[m].stamp = boots; dirty = (boots % 8 == 0); }
-      if (fpTrusted()) {                                       // follow slow drift (temperature, wear)
-        uint16_t f = (uint16_t)((slot[m].fp * 3UL + top + 2) / 4);
-        if (abs((int)f - (int)slot[m].fp) >= 4) { slot[m].fp = f; dirty = true; }
-      }
-      if (dirty) saveSlot(m); else saveActive();
+  // ---- what ball_sensing.h is given ----
+  // The voltage that means "the ball touches" has to be well below the far end's.
+  uint16_t touchLimit(uint16_t lowMv) {
+    if (!lowMv || lowMv >= 210) return TOUCH_MV;
+    return max((uint16_t)(lowMv * 0.67f), (uint16_t)90);
+  }
+
+  // What the end stops should read. The rail sits between two resistors, R8 to 3.3 V and R9 to
+  // ground. For every setting of their jumpers R9 is about a third of R8.
+  Calibration estimate(uint16_t top) {
+    float t = constrain(top / 3300.0f, 0.55f, 0.88f);
+    Calibration c;
+    c.leftEnd = 0.965f * 4095.0f;
+    c.rightEnd = (0.33f * (1.0f - t) / t + 0.012f) * 4095.0f;
+    return c;
+  }
+
+  void apply() {
+    if (active >= 0) {
+      const Slot& s = slot[active];
+      calibration = {s.left, s.right, touchLimit(s.lowMv)};
     } else {
-      active = -1; state = ST_NEED_CAL; firstEver = (used() == 0);
+      bool usable = topNow >= TOP_ON_MV && topNow <= NO_RAILS_MV;
+      calibration = estimate(usable ? topNow : 2560);
     }
-    apply();
   }
 
-  // Read the top for 0.2 s and evaluate. setup() calls this once the sampler is running.
-  void bootCheck() {
-    uint32_t sum = 0, n = 0, t0 = millis();
-    while (millis() - t0 < 200) { if (updateBall()) { sum += railTopMv; n++; } delay(2); }
-    evaluate(n ? (uint16_t)(sum / n) : 0);
-  }
-
-  // Keep a new calibration: in the module's own slot if it has one, else in a free slot,
-  // else over the one used longest ago.
-  void store(uint16_t top, float a, float b, uint16_t lowMv) {
-    int m = match(top, FP_TOL_MV);
-    if (m < 0 && !fpTrusted() && lastActive >= 0) m = lastActive;
-    if (m >= 0) { slot[m].pa = slot[m].a; slot[m].pb = slot[m].b; if (fpTrusted()) slot[m].fp = top; }
+  // Decides which rails are fitted, from their top voltage.
+  void identify(uint16_t top) {
+    topNow = top;
+    firstEver = false;
+    active = -1;
+    if (top < TOP_ON_MV) state = NO_POWER;
+    else if (top > NO_RAILS_MV) state = NO_RAILS;
     else {
-      for (int i = 0; i < SLOTS && m < 0; i++) if (!slot[i].fp) m = i;
-      if (m < 0) { m = 0; for (int i = 1; i < SLOTS; i++) if (slot[i].stamp < slot[m].stamp) m = i; }
-      slot[m].fp = top; slot[m].pa = slot[m].pb = 0;
+      bool trusted = topIsTrusted();
+      if (trusted) active = findSlot(top, SAME_PAIR_MV);
+      else active = lastActive >= 0 ? lastActive : findSlot(top, 400);
+      if (active < 0) {
+        state = NEED_CALIBRATION;
+        firstEver = savedPairs() == 0;
+      } else {
+        state = READY;
+        Slot& s = slot[active];
+        bool save = s.lastUsed != starts && starts % 8 == 0;      // not at every start: flash memory wears out
+        s.lastUsed = starts;
+        if (trusted) {                                            // follow slow changes: warmth, wear
+          uint16_t average = (s.topMv * 3UL + top + 2) / 4;
+          if (abs((int)average - (int)s.topMv) >= 4) { s.topMv = average; save = true; }
+        }
+        if (save) saveSlot(active);
+        else saveActive();
+      }
     }
-    slot[m].a = a; slot[m].b = b; slot[m].lowMv = lowMv; slot[m].stamp = boots;
-    active = m; state = ST_OK; lastActive = m;
-    saveSlot(m);
     apply();
   }
-  bool canUndo() { return active >= 0 && fabsf(slot[active].pa - slot[active].pb) >= 400.0f; }
-  bool undo() {
+
+  // setup() calls this: measures for 0.2 s, then decides.
+  void identifyAtStart() {
+    uint32_t sum = 0, n = 0, start = millis();
+    while (millis() - start < 200) {
+      if (updateBall()) { sum += railTopMv; n++; }
+      delay(2);
+    }
+    identify(n ? sum / n : 0);
+  }
+
+  // The main menu calls this, to notice when the rails are taken off or put on.
+  void watchForSwap(uint32_t now) {
+    static uint32_t lastLook = 0, changedSince = 0;
+    if (now - lastLook < 500) return;
+    lastLook = now;
+    topNow = railTopMv;
+    bool none = railTopMv > NO_RAILS_MV, off = railTopMv < TOP_ON_MV;
+    bool same = state == NO_RAILS ? none : state == NO_POWER ? off : !none && !off;
+    if (same) changedSince = 0;
+    else if (!changedSince) changedSince = now;
+    else if (now - changedSince >= 1500) { changedSince = 0; identify(railTopMv); }
+  }
+
+  // ---- a new calibration ----
+  // A free slot, or else the one used longest ago.
+  int slotForNewPair() {
+    int oldest = 0;
+    for (int i = 0; i < SLOTS; i++) {
+      if (!slot[i].topMv) return i;
+      if (slot[i].lastUsed < slot[oldest].lastUsed) oldest = i;
+    }
+    return oldest;
+  }
+
+  void store(uint16_t top, const Calibration& c, uint16_t lowMv) {
+    bool trusted = topIsTrusted();
+    int i = findSlot(top, SAME_PAIR_MV);
+    if (i < 0 && !trusted) i = lastActive;
+    bool known = i >= 0;
+    if (!known) i = slotForNewPair();
+    Slot& s = slot[i];
+    s.oldLeft = known ? s.left : 0;
+    s.oldRight = known ? s.right : 0;
+    if (!known || trusted) s.topMv = top;
+    s.left = c.leftEnd;
+    s.right = c.rightEnd;
+    s.lowMv = lowMv;
+    s.lastUsed = starts;
+    active = i;
+    state = READY;
+    saveSlot(i);
+    apply();
+  }
+
+  bool canUndo() { return active >= 0 && fabsf(slot[active].oldLeft - slot[active].oldRight) >= MIN_SPAN; }
+  bool undo() {                               // (a second undo brings the newer one back)
     if (!canUndo()) return false;
-    Slot& s = slot[active];
-    float ta = s.a, tb = s.b; s.a = s.pa; s.b = s.pb; s.pa = ta; s.pb = tb;
-    saveSlot(active); apply();
+    std::swap(slot[active].left, slot[active].oldLeft);
+    std::swap(slot[active].right, slot[active].oldRight);
+    saveSlot(active);
+    apply();
     return true;
   }
 
-  // While the main menu is up: notice a module being unplugged or plugged in.
-  void watch(uint32_t now) {
-    static uint32_t lastT = 0;
-    if (now - lastT < 500) return;
-    lastT = now;
-    topNow = railTopMv;
-    bool open = railTopMv > TOP_OPEN_MV, off = railTopMv < RAIL_TOP_MIN_MV;
-    bool agrees = (state == ST_OPEN) ? open : (state == ST_SENSOR_OFF) ? off : (!open && !off);
-    if (agrees) { oddT0 = 0; return; }
-    if (!oddT0) { oddT0 = now; return; }
-    if (now - oddT0 >= 1500) evaluate(railTopMv);
+  // ---- has the calibration gone off? ----
+  // The ball can't go past the end stops. If it often seems to, the calibration no longer fits,
+  // and the main menu asks once whether to recalibrate.
+  uint8_t pastEndCount = 0;
+  bool askedToRecalibrate = false;
+
+  void watchForDrift(uint32_t now) {
+    static uint32_t since = 0;
+    static bool counted = false;
+    if (!present || (ballPos >= -1.2f && ballPos <= LAST_LED + 1.2f)) {
+      since = 0;
+      counted = false;
+    } else if (!since) since = now;
+    else if (!counted && now - since >= 1000) {
+      counted = true;
+      if (pastEndCount < 250) pastEndCount++;
+    }
   }
 
   void print() {
     Serial.printf("\nrails: state %u, active slot %d, top now %u mV, boot %lu\n",
-                  state, active, topNow, (unsigned long)boots);
-    for (int i = 0; i < SLOTS; i++)
-      if (slot[i].fp) Serial.printf("  slot %d: top %u mV  left %.0f  right %.0f  low end %u mV  (before: %.0f / %.0f)\n",
-                                    i, slot[i].fp, slot[i].a, slot[i].b, slot[i].lowMv, slot[i].pa, slot[i].pb);
-    Serial.printf("  in use: left %.0f  right %.0f  presence above %u mV\n", leftEnd, rightEnd, touchMv);
+                  state, active, topNow, (unsigned long)starts);
+    for (int i = 0; i < SLOTS; i++) {
+      const Slot& s = slot[i];
+      if (s.topMv) Serial.printf("  slot %d: top %u mV  left %.0f  right %.0f  low end %u mV  (before: %.0f / %.0f)\n",
+                                 i, s.topMv, s.left, s.right, s.lowMv, s.oldLeft, s.oldRight);
+    }
+    Serial.printf("  in use: left %.0f  right %.0f  presence above %u mV\n",
+                  calibration.leftEnd, calibration.rightEnd, calibration.touchMv);
   }
 }

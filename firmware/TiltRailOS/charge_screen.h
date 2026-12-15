@@ -1,136 +1,179 @@
+// The charge screen. The main menu opens it on USB power when there is no ball on the rails, and a
+// ball on the rails brings the menu back.
+//
+// For three minutes the display shows the battery filling up, and the strips show its level. Then
+// the strips go dark, so the charger can finish and a room at night stays dark, and the display
+// dims. Picking the device up starts the three minutes again. Half an hour after the battery is
+// full the device goes to sleep.
 #pragma once
+#include "auto_sleep.h"
 
-// ============================================================================
-// CHARGE SCREEN (v8.0.0, tally #1; v9.0.0: sooner, and animated) — on USB power, no ball
-// ============================================================================
-// v9.0.0: whenever the device is on USB power with a battery fitted and no ball on the
-// rails, the main menu gives way to this screen after 1.5 s (it used to take 5 idle
-// minutes). A ball on the rails always brings the normal OS straight back.
-//   - LIVE, the first LIVE_MS (3 minutes): the OLED shows CHARGING with a battery that
-//     fills, and the strips show the level as a soft gauge with a light running up it.
-//   - REST, after that: the 5 V bus and the LEDs go off, so the charger can finish and
-//     a charging rig does not light a dark room all night. The OLED dims and its picture
-//     drifts slowly. Picking the device up (IMU) starts the 3 minutes again.
-//   - The ESP32 stays awake, because the OLED can't be driven from deep sleep; the board
-//     runs from USB here.
-//   - USB unplugged: back to the menu during LIVE (somebody is here), the normal sleep
-//     from REST.
-//   - The level shown while charging has the charge current's lift taken off, and stops at
-//     99 % until the charger says it has finished (batt::pctShown).
-//   - CHG blinking about twice a second is the charger's fault signal: it is shown.
-//   - 30 minutes after the charge finishes the device sleeps with the screen off.
 namespace chargeScreen {
-  const uint32_t FULL_SHOW_MS = 30UL * 60UL * 1000UL;
-  const uint32_t LIVE_MS = 3UL * 60UL * 1000UL;
-  const int16_t MOTION_LSB = 1300;         // about 80 mg on either IMU at +/-2 g
-  uint32_t enterT, liveT0, lastDraw, lastStrip, fullT0, lastImu, edgeT0; uint8_t edges;
-  bool lastChg, fault, haveBase, live; int16_t base[3];
+  const uint32_t BRIGHT_MS = 3 * 60 * 1000;
+  const uint32_t FULL_MS = 30 * 60 * 1000;
 
-  void goLive(uint32_t now) {
-    live = true; liveT0 = now; lastDraw = 0; lastStrip = 0;
-    oled.setContrast(OLED_CONTRAST);
-    power::busOnNow();
-  }
-  void goRest() {
-    live = false; lastDraw = 0; haveBase = false; lastImu = millis();
-    silence();
-    power::busOff();
-    oled.setContrast(40);
-  }
-  void enter() {
-    enterT = millis(); fullT0 = 0; lastImu = enterT; edgeT0 = enterT; edges = 0;
-    lastChg = charging(); fault = false; haveBase = false;
-    // after 5 idle minutes nobody is watching: straight to the dim screen
-    if (enterT - autoSleep::lastAct >= autoSleep::IDLE_MS) goRest(); else goLive(enterT);
-  }
-  void wake() {
-    oled.setContrast(OLED_CONTRAST);
-    power::busOnNow();
-    autoSleep::touch(millis());
-    goScreen(SCR_MENU);
-  }
-  int shownPct(int pct, bool chg) { return chg ? ((pct + 2) / 5 * 5 > 99 ? 99 : (pct + 2) / 5 * 5) : pct; }
-  void quickDraw(uint32_t now) {
-    bool chg = charging();
-    int pct = battery::pctShown();
-    int dx = live ? 0 : (int)lroundf(6.0f * sinf(now / 47000.0f)), dy = live ? 0 : (int)lroundf(3.0f * sinf(now / 31000.0f));
-    oled.clearBuffer();
-    oled.setFont(u8g2_font_ncenB10_tr);
-    const char* head = fault ? "CHARGER FAULT" : pct < 0 ? "USB POWER" : chg ? "CHARGING" : "CHARGED";
-    if (oled.getStrWidth(head) > 114) oled.setFont(u8g2_font_7x13B_tr);
-    oled.drawStr((128 - oled.getStrWidth(head)) / 2 + dx, 14 + dy, head);
-    int bx = 36 + dx, by = (live ? 19 : 22) + dy;      // the battery: 52 x 20 with a nub
-    oled.drawFrame(bx, by, 52, 20); oled.drawBox(bx + 52, by + 6, 3, 8);
-    if (pct >= 0) {
-      int w = 48 * pct / 100;
-      if (w > 0) oled.drawBox(bx + 2, by + 2, w, 16);
-      if (chg && live) {                                // stripes march through the empty part, toward full
-        int ph = (int)((now / 90) % 8);
-        for (int x = w; x < 48; x++) if (((x - ph) % 8 + 8) % 8 < 3) oled.drawVLine(bx + 2 + x, by + 5, 10);
-      } else if (chg && ((now / 1000) & 1) && w < 44) oled.drawBox(bx + 2 + w, by + 2, 4, 16);   // REST: a slow blink
+  bool bright;
+  uint32_t opened, brightSince, lastFrame, lastText;
+  uint32_t fullSince;                         // 0: it still charges
+
+  // ---- what the charger says ----
+  // PIN_CHARGING is steadily LOW while it charges. If it blinks, twice a second, something is wrong.
+  bool wasCharging, fault;
+  int changes;
+  uint32_t countSince;
+
+  void watchCharger(uint32_t now) {
+    bool isCharging = charging();
+    if (isCharging != wasCharging) {
+      if (!isCharging && !fault && changes == 0 && now - countSince > 1000) cue(CUE_SUCCESS);      // full
+      wasCharging = isCharging;
+      changes++;
     }
-    oled.setFont(u8g2_font_6x10_tr);
-    char b[26];
-    if (fault) snprintf(b, sizeof b, "unplug USB to clear");
-    else if (pct < 0) snprintf(b, sizeof b, "no battery found");
-    else if (chg) snprintf(b, sizeof b, "about %d%%", shownPct(pct, true));
-    else if (pct >= 95) snprintf(b, sizeof b, "full");
-    else snprintf(b, sizeof b, "%d%%", pct);
-    oled.drawStr((128 - oled.getStrWidth(b)) / 2 + dx, (live ? 50 : 52) + dy, b);
-    if (live) { oled.setFont(u8g2_font_5x7_tr); drawCentered("place the ball to play", 62); }
+    if (every(3000, countSince, now)) {
+      if (changes >= 4) fault = true;
+      changes = 0;
+    }
+  }
+
+  // ---- has somebody picked it up? ----
+  const int MOVEMENT = 1300;                  // about 0.08 g
+  int16_t lying[3];                           // the motion sensor's reading while the device lies still
+  bool lyingKnown;
+  uint32_t lastLook;
+
+  bool pickedUp(uint32_t now) {
+    int16_t a[3];
+    if (!every(200, lastLook, now) || !motionSensor::readAcceleration(a)) return false;
+    if (!lyingKnown) {
+      lyingKnown = now - opened >= 1500;
+      memcpy(lying, a, sizeof lying);
+      return false;
+    }
+    for (int i = 0; i < 3; i++) if (abs(a[i] - lying[i]) > MOVEMENT) return true;
+    for (int i = 0; i < 3; i++) lying[i] += (a[i] - lying[i]) / 8;       // follows slow changes
+    return false;
+  }
+
+  // ---- drawing ----
+  // While it charges the level is only roughly known, so it goes in steps of 5 %.
+  int roughPercent() {
+    int percent = battery::shownPercent();
+    return charging() ? min((percent + 2) / 5 * 5, 99) : percent;
+  }
+
+  void drawText(uint32_t now) {
+    bool isCharging = charging();
+    int percent = battery::shownPercent();
+    // A dim picture stays for hours. It drifts slowly, so that no dot of the display wears out.
+    int dx = bright ? 0 : (int)lroundf(6.0f * sinf(now / 47000.0f));
+    int dy = bright ? 0 : (int)lroundf(3.0f * sinf(now / 31000.0f));
+    const char* title = fault ? "CHARGER FAULT" : percent < 0 ? "USB POWER" : isCharging ? "CHARGING" : "CHARGED";
+    char text[26];
+    if (fault) strcpy(text, "unplug USB to clear");
+    else if (percent < 0) strcpy(text, "no battery found");
+    else if (isCharging) snprintf(text, sizeof text, "about %d%%", roughPercent());
+    else if (percent >= 95) strcpy(text, "full");
+    else snprintf(text, sizeof text, "%d%%", percent);
+
+    oled.clearBuffer();
+    setFontToFit(title, 114);
+    oled.drawStr((128 - oled.getStrWidth(title)) / 2 + dx, 14 + dy, title);
+    oled.setFont(FONT_TEXT);
+    oled.drawStr((128 - oled.getStrWidth(text)) / 2 + dx, (bright ? 50 : 52) + dy, text);
+
+    int x = 38 + dx, y = (bright ? 21 : 24) + dy;              // the inside of the battery, 48 x 16 dots
+    oled.drawFrame(x - 2, y - 2, 52, 20);
+    oled.drawBox(x + 50, y + 4, 3, 8);
+    if (percent >= 0) {
+      int full = 48 * percent / 100;
+      if (full > 0) oled.drawBox(x, y, full, 16);
+      if (isCharging && bright) {                              // stripes run through the empty part
+        for (int i = full; i < 48; i++) {
+          if ((i + 8 - now / 90 % 8) % 8 < 3) oled.drawVLine(x + i, y + 3, 10);
+        }
+      } else if (isCharging && now / 1000 % 2 && full < 44) {
+        oled.drawBox(x + full, y, 4, 16);                      // or it blinks slowly
+      }
+    }
+    if (bright) drawCentered("place the ball to play", 62, FONT_SMALL);
     oled.sendBuffer();
   }
-  // the strips as a gauge: lit up to the level, with a light running up it while charging
-  void drawStrip(uint32_t now) {
+
+  void drawLevel(uint32_t now) {              // on the strips. While it charges, a light runs up to the level
+    int percent = battery::shownPercent();
     strip.clear();
-    int pct = battery::pctShown();
-    if (pct >= 0 && !fault) {
-      bool chg = charging();
-      float top = shownPct(pct, chg) * (NUM_LEDS - 1) / 100.0f;
-      uint32_t col = pct < 20 ? 0xFF2000 : pct < 50 ? 0xFFA000 : 0x00FF40;
-      float breathe = 0.5f + 0.5f * sinf(now * 0.0021f);
-      for (int i = 0; i <= (int)top; i++) strip.setPixelColor(i, strip.gamma32(dimColor(col, 0.30f)));
-      glowAt(top, dimColor(col, 0.55f + 0.45f * breathe), 1.6f);                    // the level itself breathes
-      if (chg) {
-        float run = fmodf(now / 2400.0f, 1.0f) * (top + 3.0f) - 1.5f;
-        if (run < top - 0.5f) glowAt(run, 0xFFFFFF, 1.4f);
-      }
-    } else if (fault) {
-      if ((now / 400) & 1) fillLeds(0, 2, strip.Color(120, 0, 0));
+    if (fault) {
+      if (now / 400 % 2) fillLeds(0, 2, strip.Color(120, 0, 0));
+    } else if (percent >= 0) {
+      float top = roughPercent() * LAST_LED / 100.0f;
+      uint32_t color = percent < 20 ? 0xFF2000 : percent < 50 ? 0xFFA000 : 0x00FF40;
+      float breath = 0.5f + 0.5f * sinf(now * 0.0021f);
+      fillLeds(0, (int)top, strip.gamma32(dimColor(color, 0.30f)));
+      glowAt(top, dimColor(color, 0.55f + 0.45f * breath), 1.6f);
+      float runner = fmodf(now / 2400.0f, 1.0f) * (top + 3.0f) - 1.5f;
+      if (charging() && runner < top - 0.5f) glowAt(runner, 0xFFFFFF, 1.4f);
     }
     strip.show();
   }
+
+  // ---- the screen ----
+  void goBright(uint32_t now) {
+    bright = true;
+    brightSince = now;
+    lastFrame = lastText = 0;
+    oled.setContrast(NORMAL_CONTRAST);
+    switchOn5V();
+  }
+  void goDim(uint32_t now) {
+    bright = false;
+    lastText = 0;
+    lyingKnown = false;
+    lastLook = now;
+    switchOff5V();
+    oled.setContrast(40);
+  }
+
+  void enter() {
+    ballMayBeOffUntil = FOREVER;
+    opened = countSince = millis();
+    fullSince = 0;
+    changes = 0;
+    wasCharging = charging();
+    fault = false;
+    bool nobodyThere = opened - autoSleep::lastActivity >= autoSleep::IDLE_MS;
+    if (nobodyThere) goDim(opened);
+    else goBright(opened);
+  }
+  void leave() {
+    oled.setContrast(NORMAL_CONTRAST);
+    switchOn5V();
+    autoSleep::lastActivity = millis();
+  }
+
   void tick(uint32_t now) {
-    if (!usbConnected()) {                    // unplugged
+    if (!usbConnected()) {
       cue(CUE_UNPLUG);
-      if (!live && motionSensor::addr) autoSleep::sleepNow("idle - tilt to wake", true);   // nobody about: the normal sleep
-      wake(); return;                       // somebody is here (or it can't sleep): back to the menu
+      if (!bright && motionSensor::address) autoSleep::sleepNow("idle - tilt to wake", true);
+      goScreen(MAIN_MENU);
+      return;
     }
-    if (autoSleep::lastAct > enterT + 300) { wake(); return; }     // the ball was placed or moved
-    if (live && now - liveT0 >= LIVE_MS) goRest();
-    if (!live && motionSensor::addr && now - lastImu >= 200) {             // picked up? show the level again
-      lastImu = now;
-      int16_t a[3];
-      if (motionSensor::readAccel(a)) {
-        if (!haveBase) { if (now - enterT >= 1500) { memcpy(base, a, sizeof base); haveBase = true; } }
-        else {
-          bool moved = false;
-          for (int k = 0; k < 3; k++) if (abs(a[k] - base[k]) > MOTION_LSB) moved = true;
-          if (moved) { goLive(now); return; }
-          for (int k = 0; k < 3; k++) base[k] += (a[k] - base[k]) / 8;    // follow slow drift
-        }
-      }
+    if (autoSleep::lastActivity > opened + 300) {              // the ball was placed
+      goScreen(MAIN_MENU);
+      return;
     }
-    bool chg = charging();
-    if (chg != lastChg) {
-      if (lastChg && !chg && !fault && now - edgeT0 > 1000 && edges == 0) cue(CUE_SUCCESS);   // the charge has finished
-      lastChg = chg; edges++;
+    if (bright && now - brightSince >= BRIGHT_MS) goDim(now);
+    if (!bright && pickedUp(now)) {
+      goBright(now);
+      return;
     }
-    if (now - edgeT0 >= 3000) { if (edges >= 4) fault = true; edges = 0; edgeT0 = now; }
-    if (chg || fault) fullT0 = 0;
-    else if (!fullT0) fullT0 = now;
-    else if (now - fullT0 >= FULL_SHOW_MS && motionSensor::addr) autoSleep::sleepNow("charged - tilt to wake", true);
-    if (now - lastDraw >= (live ? 180u : 1000u) || !lastDraw) { lastDraw = now; quickDraw(now); }
-    if (live && now - lastStrip >= 30) { lastStrip = now; drawStrip(now); }
+    watchCharger(now);
+    if (charging() || fault) fullSince = 0;
+    else if (!fullSince) fullSince = now;
+    else if (now - fullSince >= FULL_MS && motionSensor::address) autoSleep::sleepNow("charged - tilt to wake", true);
+
+    if (every(bright ? 180 : 1000, lastText, now)) drawText(now);
+    if (bright && every(30, lastFrame, now)) drawLevel(now);
   }
 }
+
+const Screen CHARGE_SCREEN = {"charging", chargeScreen::enter, chargeScreen::tick, chargeScreen::leave, true};

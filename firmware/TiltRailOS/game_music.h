@@ -1,489 +1,644 @@
+// Music: the rails are a xylophone. Every note of a song has a colored key on the strip, with the low
+// notes on the left. Three ways to play:
+//   Play Along   The song waits for you: roll to the bright key, and its note sounds. The score is
+//                your time. Then the device plays you the whole song.
+//   Echo         The device plays a few notes. Repeat them by letting the ball rest on each key.
+//                Every round is longer, and the third mistake ends the game.
+//   Rhythm       The song doesn't wait. Be on each key while its note sounds.
 #pragma once
+#include "game_kit.h"
 
-// ============================================================================
-// APP: MUSIC (v8.0.0 rebuild, tally #13) — the rail is a xylophone
-// ============================================================================
-// Each note of the song has a colored lane, low notes on the left. Only the notes the
-// song uses get a lane, so a lane is 7 LEDs or more: wider than the ball. The lanes
-// always glow faintly, so the "keys" can be seen.
-//   Play Along  the song waits: roll to the bright lane and its note plays as the ball
-//               arrives. Notes on the same lane in a row play by staying put. The score
-//               is the time against a par; then the rig plays the song back at tempo.
-//   Echo        the rig plays a phrase, you copy it; each round adds to it. A lane counts
-//               when the ball settles in it, so rolling through lanes on the way is free,
-//               and staying where you are is never wrong. 3 strikes.
-//   Rhythm      the song always plays, slowly at first. Be in each note's lane at any time
-//               while it sounds. The score is the share of notes you were in tune for.
-// Bests are kept per song and per mode (keys "mp0".."mp5", "me..", "mr..").
-// The tunes are traditional (public domain), written as semitones above middle C and
-// lengths in eighth notes.
-#if !HAS_SPEAKER
-// LS1 is loud only near 2.73 kHz. Sound effects squeeze every pitch toward it (see SOUND),
-// which flattens a melody into one note. Music keeps true intervals instead: the song's
-// range is centered on MUSIC_CENTER_HZ, and a note further from the center gets a wider
-// pulse to make up for the buzzer being quieter there. Both numbers are first estimates:
-// set them by ear on a G2 (console 'y' plays the test scale).
-const float MUSIC_CENTER_HZ = 2730.0f;
-const float MUSIC_TRIM = 0.30f;          // extra pulse width per semitone away from the center
-#endif
 namespace music {
-  struct Nt { int8_t s; uint8_t d; };
-  const Nt HCB[] = {{4,2},{2,2},{0,4}, {4,2},{2,2},{0,4}, {0,1},{0,1},{0,1},{0,1},{2,1},{2,1},{2,1},{2,1}, {4,2},{2,2},{0,4}};
-  const Nt MRY[] = {{4,2},{2,2},{0,2},{2,2}, {4,2},{4,2},{4,4}, {2,2},{2,2},{2,4}, {4,2},{7,2},{7,4},
-                    {4,2},{2,2},{0,2},{2,2}, {4,2},{4,2},{4,2},{4,2}, {2,2},{2,2},{4,2},{2,2}, {0,8}};
-  const Nt TWK[] = {{0,2},{0,2},{7,2},{7,2},{9,2},{9,2},{7,4}, {5,2},{5,2},{4,2},{4,2},{2,2},{2,2},{0,4},
-                    {7,2},{7,2},{5,2},{5,2},{4,2},{4,2},{2,4}, {7,2},{7,2},{5,2},{5,2},{4,2},{4,2},{2,4},
-                    {0,2},{0,2},{7,2},{7,2},{9,2},{9,2},{7,4}, {5,2},{5,2},{4,2},{4,2},{2,2},{2,2},{0,4}};
-  const Nt ODE[] = {{4,2},{4,2},{5,2},{7,2}, {7,2},{5,2},{4,2},{2,2}, {0,2},{0,2},{2,2},{4,2}, {4,3},{2,1},{2,4},
-                    {4,2},{4,2},{5,2},{7,2}, {7,2},{5,2},{4,2},{2,2}, {0,2},{0,2},{2,2},{4,2}, {2,3},{0,1},{0,4},
-                    {2,2},{2,2},{4,2},{0,2}, {2,2},{4,1},{5,1},{4,2},{0,2}, {2,2},{4,1},{5,1},{4,2},{2,2}, {0,2},{2,2},{-5,4},
-                    {4,2},{4,2},{5,2},{7,2}, {7,2},{5,2},{4,2},{2,2}, {0,2},{0,2},{2,2},{4,2}, {2,3},{0,1},{0,4}};
-  const Nt LBR[] = {{7,3},{9,1},{7,2},{5,2}, {4,2},{5,2},{7,4}, {2,2},{4,2},{5,4}, {4,2},{5,2},{7,4},
-                    {7,3},{9,1},{7,2},{5,2}, {4,2},{5,2},{7,4}, {2,4},{7,4}, {4,2},{0,6}};
-  const Nt JNG[] = {{4,2},{4,2},{4,4}, {4,2},{4,2},{4,4}, {4,2},{7,2},{0,3},{2,1}, {4,8},
-                    {5,2},{5,2},{5,3},{5,1}, {5,2},{4,2},{4,2},{4,1},{4,1}, {4,2},{2,2},{2,2},{4,2}, {2,4},{7,4},
-                    {4,2},{4,2},{4,4}, {4,2},{4,2},{4,4}, {4,2},{7,2},{0,3},{2,1}, {4,8},
-                    {5,2},{5,2},{5,3},{5,1}, {5,2},{4,2},{4,2},{4,1},{4,1}, {7,2},{7,2},{5,2},{2,2}, {0,8}};
-  struct Song { const char* name; const Nt* n; uint8_t len; uint16_t eighthMs; };
-  const int NSONG = 6;
-  const Song SONGS[NSONG] = {
-    {"Hot Cross Buns", HCB, sizeof(HCB) / sizeof(Nt), 250}, {"Mary's Lamb", MRY, sizeof(MRY) / sizeof(Nt), 215},
-    {"Twinkle", TWK, sizeof(TWK) / sizeof(Nt), 230},        {"Ode to Joy", ODE, sizeof(ODE) / sizeof(Nt), 240},
-    {"London Bridge", LBR, sizeof(LBR) / sizeof(Nt), 220},  {"Jingle Bells", JNG, sizeof(JNG) / sizeof(Nt), 200}};
-  // v9.2.0: two pages, so that no list has more than 6 items
-  const char* const SONG_ITEMS1[6] = {"Hot Cross Buns", "Mary's Lamb", "Twinkle", "Ode to Joy", "More Songs", "< Back"};
-  const char* const SONG_ITEMS2[3] = {"London Bridge", "Jingle Bells", "< Back"};
-  static_assert(NSONG == 6, "the two song pages hold 4 + 2 songs");
-  uint8_t songPage = 0;
-  const char* const MODE_ITEMS[4] = {"Play Along", "Echo", "Rhythm", "< Back"};
-  const char* const MODE_HOW[3] = {"roll to the bright key. no hurry",
-                                   "watch, then copy it. 3 strikes = out",
-                                   "be on the bright key while its note plays"};
-  enum : uint8_t { MD_ALONG, MD_ECHO, MD_RHYTHM };
-  const int ECHO_MAX = 16;              // Echo uses the song's first 16 notes
-  const uint32_t NOTE_GAP_MS = 40;      // silence between notes, so repeats sound apart
+  // ---- the songs, all traditional ----
+  struct Note { int8_t semitone; uint8_t eighths; };           // 0 = middle C; the length in eighth notes
+  const Note HOT_CROSS_BUNS[] = {
+    {4,2},{2,2},{0,4}, {4,2},{2,2},{0,4}, {0,1},{0,1},{0,1},{0,1},{2,1},{2,1},{2,1},{2,1}, {4,2},{2,2},{0,4}
+  };
+  const Note MARYS_LAMB[] = {
+    {4,2},{2,2},{0,2},{2,2}, {4,2},{4,2},{4,4}, {2,2},{2,2},{2,4}, {4,2},{7,2},{7,4},
+    {4,2},{2,2},{0,2},{2,2}, {4,2},{4,2},{4,2},{4,2}, {2,2},{2,2},{4,2},{2,2}, {0,8}
+  };
+  const Note TWINKLE[] = {
+    {0,2},{0,2},{7,2},{7,2},{9,2},{9,2},{7,4}, {5,2},{5,2},{4,2},{4,2},{2,2},{2,2},{0,4},
+    {7,2},{7,2},{5,2},{5,2},{4,2},{4,2},{2,4}, {7,2},{7,2},{5,2},{5,2},{4,2},{4,2},{2,4},
+    {0,2},{0,2},{7,2},{7,2},{9,2},{9,2},{7,4}, {5,2},{5,2},{4,2},{4,2},{2,2},{2,2},{0,4}
+  };
+  const Note ODE_TO_JOY[] = {
+    {4,2},{4,2},{5,2},{7,2}, {7,2},{5,2},{4,2},{2,2}, {0,2},{0,2},{2,2},{4,2}, {4,3},{2,1},{2,4},
+    {4,2},{4,2},{5,2},{7,2}, {7,2},{5,2},{4,2},{2,2}, {0,2},{0,2},{2,2},{4,2}, {2,3},{0,1},{0,4},
+    {2,2},{2,2},{4,2},{0,2}, {2,2},{4,1},{5,1},{4,2},{0,2}, {2,2},{4,1},{5,1},{4,2},{2,2}, {0,2},{2,2},{-5,4},
+    {4,2},{4,2},{5,2},{7,2}, {7,2},{5,2},{4,2},{2,2}, {0,2},{0,2},{2,2},{4,2}, {2,3},{0,1},{0,4}
+  };
+  const Note LONDON_BRIDGE[] = {
+    {7,3},{9,1},{7,2},{5,2}, {4,2},{5,2},{7,4}, {2,2},{4,2},{5,4}, {4,2},{5,2},{7,4},
+    {7,3},{9,1},{7,2},{5,2}, {4,2},{5,2},{7,4}, {2,4},{7,4}, {4,2},{0,6}
+  };
+  const Note JINGLE_BELLS[] = {
+    {4,2},{4,2},{4,4}, {4,2},{4,2},{4,4}, {4,2},{7,2},{0,3},{2,1}, {4,8},
+    {5,2},{5,2},{5,3},{5,1}, {5,2},{4,2},{4,2},{4,1},{4,1}, {4,2},{2,2},{2,2},{4,2}, {2,4},{7,4},
+    {4,2},{4,2},{4,4}, {4,2},{4,2},{4,4}, {4,2},{7,2},{0,3},{2,1}, {4,8},
+    {5,2},{5,2},{5,3},{5,1}, {5,2},{4,2},{4,2},{4,1},{4,1}, {7,2},{7,2},{5,2},{2,2}, {0,8}
+  };
 
-  enum MS : uint8_t { M_MODE, M_SONG, M_INTRO, M_ALONG, M_ENCORE, M_ECHO_DEMO, M_ECHO_IN, M_ECHO_MISS,
-                      M_RHYTHM_COUNT, M_RHYTHM, M_RESULT };
-  MS st; uint8_t mode; int songI;
-  uint32_t t0, lastFrame, lastOled, flashUntil; int flashLane;
-  int8_t laneS[8]; int nLane; float laneW; int8_t loS, hiS;
-  int curLane, lastCl; float vel, velP; uint32_t velT;
-  int bestOf[NSONG]; char topBuf[26];
-  // Play Along
-  int idx; uint32_t tStart, repeatAt, lastNoteAt, endAt; int timeT, parT, stars; bool newBest;
-  // Echo
-  int eLen, eN, ePos, eDone, strikes, lastReg, inLaneK; bool away; uint32_t eNext, inLaneT0, lastAcceptT;
-  // Rhythm
-  int rI, hits, rLevel; uint32_t noteStart, noteEnd; bool hit, leveled; uint16_t rEighth; int clicks;
+  struct Song {
+    const Note* notes;
+    int length;
+    uint16_t eighthMs;                        // how long an eighth note lasts
+    template <int N> constexpr Song(const Note (&notes)[N], uint16_t ms) : notes(notes), length(N), eighthMs(ms) {}
+  };
+  const int SONGS = 6;
+  const Song SONG[SONGS] = {
+    {HOT_CROSS_BUNS, 250}, {MARYS_LAMB, 215}, {TWINKLE, 230}, {ODE_TO_JOY, 240}, {LONDON_BRIDGE, 220}, {JINGLE_BELLS, 200}
+  };
+  const char* const SONG_NAMES[SONGS] = {
+    "Hot Cross Buns", "Mary's Lamb", "Twinkle", "Ode to Joy", "London Bridge", "Jingle Bells"
+  };
 
-  // ---- lanes ----
-  void buildLanes() {
-    const Song& S = SONGS[songI];
-    nLane = 0;
-    for (int i = 0; i < S.len; i++) {
-      int8_t s = S.n[i].s; bool have = false;
-      for (int k = 0; k < nLane; k++) if (laneS[k] == s) have = true;
-      if (!have && nLane < 8) laneS[nLane++] = s;
-    }
-    for (int i = 1; i < nLane; i++) {                     // low notes on the left
-      int8_t v = laneS[i]; int j = i - 1;
-      while (j >= 0 && laneS[j] > v) { laneS[j + 1] = laneS[j]; j--; }
-      laneS[j + 1] = v;
-    }
-    laneW = (float)NUM_LEDS / nLane; loS = laneS[0]; hiS = laneS[nLane - 1];
-  }
-  int laneOf(int8_t s) { for (int k = 0; k < nLane; k++) if (laneS[k] == s) return k; return 0; }
-  // one color per note name, as on a child's xylophone: C red, D orange, E yellow,
-  // F green, G blue, A purple, B pink, and the C above white
-  uint32_t noteColor(int8_t s) {
-    if (s == 12) return 0xFFFFFF;
-    switch (((s % 12) + 12) % 12) {
-      case 0: return 0xFF0000; case 2: return 0xFF5A00; case 4: return 0xFFC800; case 5: return 0x00DC28;
-      case 7: return 0x0050FF; case 9: return 0x9600FF; case 11: return 0xFF3C96; default: return 0x808080;
-    }
-  }
-  // the lane the ball is in (0.6 LED of hysteresis at a lane edge), or -1
-  int laneNow() {
-    if (!present) { curLane = -1; return -1; }
-    float f = (ballPos + 0.5f) / laneW; int raw = (int)floorf(f);
-    if (raw < 0) raw = 0;
-    if (raw >= nLane) raw = nLane - 1;
-    if (curLane >= 0 && abs(raw - curLane) == 1) {
-      float edge = (raw > curLane) ? (float)(curLane + 1) : (float)curLane;
-      if (fabsf(f - edge) * laneW < 0.6f) raw = curLane;
-    }
-    curLane = raw; return raw;
-  }
-  void play(int8_t s, uint32_t ms, float gain) {
-    if (ms > 60000) ms = 60000;
-#if !HAS_SPEAKER
-    float off = s - (loS + hiS) / 2.0f;
-    playNote(MUSIC_CENTER_HZ * powf(2.0f, off / 12.0f), (uint16_t)ms, gain * (1.0f + MUSIC_TRIM * fabsf(off)));
-#else
-    playNote(261.63f * powf(2.0f, s / 12.0f), (uint16_t)ms, gain);
-#endif
-  }
-  uint32_t durMs(const Nt& n, uint16_t eighth) { return (uint32_t)n.d * eighth; }
-  uint32_t soundMs(uint32_t d) { return d > NOTE_GAP_MS + 60 ? d - NOTE_GAP_MS : d; }
-  void flash(int lane, uint32_t now, uint32_t ms) { flashLane = lane; flashUntil = now + ms; }
+  // ---- the state of the game ----
+  enum Mode : uint8_t { PLAY_ALONG, ECHO, RHYTHM };
+  const char* const MODE_NAMES[] = {"Play Along", "Echo", "Rhythm", "< Back"};
+  const char* const MODE_TITLES[] = {"PLAY ALONG", "ECHO", "RHYTHM"};
+  const char* const MODE_LINES[] = {"the song waits", "copy it from memory", "keep up with it", ""};
+  const char* const MODE_HOW[] = {
+    "roll to the bright key. no hurry",
+    "watch, then copy it. 3 strikes = out",
+    "be on the bright key while its note plays"
+  };
 
-  // Draw the keyboard: every lane faint, `bright` pulsing, `medium` steady, a lane that has
-  // just sounded in white. A dark LED separates neighboring lanes.
-  void drawLanes(uint32_t now, int brightness, int medium, float mediumLevel) {
+  enum Phase : uint8_t {
+    CHOOSE_MODE, CHOOSE_SONG, INTRO, ALONG, ENCORE, ECHO_LISTEN, ECHO_REPEAT, ECHO_MISTAKE, COUNT_IN, IN_TIME, RESULT
+  };
+  Phase phase;
+  uint32_t phaseStart, lastFrame, lastText;
+  Mode mode;
+  int songNumber;
+  const Song* song = &SONG[0];
+  int note;                                   // which note of the song it is at
+  bool newBest;
+
+  void setPhase(Phase next, uint32_t now) {
+    phase = next;
+    phaseStart = now;
+    lastText = 0;
+  }
+
+  // ---- best scores, for each song and mode ----
+  int bests[SONGS];                           // in the chosen mode, 0 = not played yet
+
+  struct ScoreKey {
+    char text[8];
+    ScoreKey(Mode m, int songNumber) { snprintf(text, sizeof text, "m%c%d", "per"[m], songNumber); }
+    operator const char*() const { return text; }
+  };
+  int bestTime(int songNumber) { return bestScore(ScoreKey(PLAY_ALONG, songNumber), 0); }    // in 0.1 s
+  void loadBests() {
+    for (int i = 0; i < SONGS; i++) bests[i] = bestScore(ScoreKey(mode, i), 0);
+  }
+  void saveBest(int score) {
+    bests[songNumber] = score;
+    saveBestScore(ScoreKey(mode, songNumber), score);
+  }
+  void eraseBests() {
+    for (Mode m : {PLAY_ALONG, ECHO, RHYTHM}) {
+      for (int i = 0; i < SONGS; i++) eraseBestScore(ScoreKey(m, i));
+    }
+  }
+
+  struct TimeText {                           // 754 tenths of a second is "1:15"
+    char text[16];
+    TimeText(int tenths) { snprintf(text, sizeof text, "%d:%02d", tenths / 600, tenths / 10 % 60); }
+    operator const char*() const { return text; }
+  };
+
+  // ---- the keys: one for each different note of the song ----
+  const int MAX_KEYS = 8;
+  int8_t keyNotes[MAX_KEYS];
+  int keys;
+  int ballKey;                                // the key under the ball, -1 = none
+  int flashKey;                               // a key lights up white when its note sounds
+  uint32_t flashUntil;
+
+  bool songHas(int semitone) {
+    for (int i = 0; i < song->length; i++) if (song->notes[i].semitone == semitone) return true;
+    return false;
+  }
+  void buildKeys() {
+    keys = 0;
+    for (int s = -12; s <= 24 && keys < MAX_KEYS; s++) if (songHas(s)) keyNotes[keys++] = s;
+  }
+  int keyOf(int semitone) {
+    int k = 0;
+    while (k < keys - 1 && keyNotes[k] != semitone) k++;
+    return k;
+  }
+  int wantedKey(int n) { return n < song->length ? keyOf(song->notes[n].semitone) : -1; }
+
+  uint32_t keyColor(int k) {                  // the colors of a child's xylophone
+    static const uint32_t COLORS[12] = {
+      0xFF0000, 0x808080, 0xFF5A00, 0x808080, 0xFFC800, 0x00DC28,     // C  -  D  -  E  F
+      0x808080, 0x0050FF, 0x808080, 0x9600FF, 0x808080, 0xFF3C96      // -  G  -  A  -  B
+    };
+    return COLORS[(keyNotes[k] + 12) % 12];
+  }
+
+  // Another key takes over only when the ball is 0.6 LEDs past the border.
+  void updateBallKey() {
+    if (!present) { ballKey = -1; return; }
+    float width = (float)NUM_LEDS / keys;
+    float place = (ballPos + 0.5f) / width;   // 1.5 is the middle of the second key
+    int k = constrain((int)floorf(place), 0, keys - 1);
+    if (ballKey >= 0 && abs(k - ballKey) == 1) {
+      float border = max(k, ballKey);
+      if (fabsf(place - border) * width < 0.6f) k = ballKey;
+    }
+    ballKey = k;
+  }
+
+  void flash(int k, uint32_t now, uint32_t ms) {
+    flashKey = k;
+    flashUntil = now + ms;
+  }
+
+  // All keys glow faintly. `bright` is the one to roll to, `next` the one after it.
+  void drawKeys(uint32_t now, int bright = -1, int next = -1, float nextLevel = 0) {
     strip.clear();
-    for (int k = 0; k < nLane; k++) {
-      int a, b; itemLeds(k, nLane, a, b);
-      if (k < nLane - 1) b--;
-      uint32_t c = noteColor(laneS[k]), out;
-      if (k == flashLane && now < flashUntil) out = strip.gamma32(dimColor(0xFFFFFF, 0.9f));
-      else if (k == brightness) out = strip.gamma32(dimColor(c, 0.60f + 0.40f * (0.5f + 0.5f * sinf(now * 0.010f))));
-      else if (k == medium) out = strip.gamma32(dimColor(c, mediumLevel));
-      else out = dimColor(strip.gamma32(c), 0.05f);
-      fillLeds(a, b, out);
+    for (int k = 0; k < keys; k++) {
+      uint32_t color = keyColor(k);
+      if (k == flashKey && now < flashUntil) color = strip.gamma32(dimColor(0xFFFFFF, 0.9f));
+      else if (k == bright) color = strip.gamma32(dimColor(color, 0.80f + 0.20f * sinf(now * 0.010f)));
+      else if (k == next) color = strip.gamma32(dimColor(color, nextLevel));
+      else color = dimColor(strip.gamma32(color), 0.05f);
+      LedRange leds = itemLeds(k, keys);
+      fillLeds(leds.first, k < keys - 1 ? leds.last - 1 : leds.last, color);      // a dark LED between two keys
     }
-    if (present) glowAt(ballPos, 0xFFFFFF, 1.6f);
+    ballGlow(0xFFFFFF, 1.6f);
+    strip.show();
   }
 
-  // ---- bests ----
-  void bestKey(char* k, uint8_t md, int song) { snprintf(k, 8, "m%c%d", "per"[md], song); }
-  int bestGet(uint8_t md, int song) { char k[8]; bestKey(k, md, song); return bestScore(k, 0); }
-  void bestPut(uint8_t md, int song, int v) { char k[8]; bestKey(k, md, song); saveBestScore(k, v); }
-  void resetBests() { char k[8]; for (uint8_t m = 0; m < 3; m++) for (int s = 0; s < NSONG; s++) { bestKey(k, m, s); eraseBestScore(k); } }
-  void fmtTime(char* b, int n, int tenths) { snprintf(b, n, "%d:%02d", tenths / 600, (tenths / 10) % 60); }
-  const char* modeTop(int i) {
-    static const char* const T[4] = {"the song waits", "copy it from memory", "keep up with it", ""};
-    return T[i < 4 ? i : 3];
+  // ---- playing notes ----
+  void play(int semitone, uint32_t ms, float loudness = 1) {
+    playMelodyNote(semitone, (keyNotes[0] + keyNotes[keys - 1]) / 2.0f, min(ms, (uint32_t)60000), loudness);
   }
-  const char* songTop(int item) {
-    int i = songPage ? (item < 2 ? 4 + item : NSONG) : (item < 4 ? item : NSONG);   // the item's song
-    if (i >= NSONG) return "";
-    if (!bestOf[i]) return "not played yet";
-    if (mode == MD_ALONG) { char t[8]; fmtTime(t, sizeof t, bestOf[i]); snprintf(topBuf, sizeof topBuf, "best time %s", t); }
-    else if (mode == MD_ECHO) snprintf(topBuf, sizeof topBuf, "best: %d notes", bestOf[i]);
-    else snprintf(topBuf, sizeof topBuf, "best: %d%% in tune", bestOf[i]);
-    return topBuf;
+  uint32_t lengthMs(int n, uint16_t eighthMs) { return song->notes[n].eighths * eighthMs; }
+  // A note ends a little early, so that two equal ones sound like two.
+  uint32_t soundMs(uint32_t lengthMs) { return lengthMs > 100 ? lengthMs - 40 : lengthMs; }
+
+  // The serial console's y command: the keys of the last song, to try out the buzzer.
+  void playScale() {
+    static TuneStep scale[MAX_KEYS];
+    buildKeys();
+    for (int k = 0; k < keys; k++) scale[k] = {(uint16_t)(k + 1), 450};
+    playTune(scale, keys, [](float step, uint16_t) { play(keyNotes[(int)step - 1], 380); });
+    Serial.printf("\n>> Music test scale: %s, %d notes\n", SONG_NAMES[songNumber], keys);
   }
 
-  // a 5-point star, center (cx, cy), filled or outline
-  void drawStar(int cx, int cy, bool filled) {
-    int px[10], py[10];
-    for (int k = 0; k < 10; k++) {
-      float a = -1.5708f + k * 0.62832f, r = (k & 1) ? 3.6f : 9.0f;
-      px[k] = cx + (int)lroundf(r * cosf(a)); py[k] = cy + (int)lroundf(r * sinf(a));
-    }
-    for (int k = 0; k < 10; k++) {
-      int j = (k + 1) % 10;
-      if (filled) oled.drawTriangle(cx, cy, px[k], py[k], px[j], py[j]);
-      oled.drawLine(px[k], py[k], px[j], py[j]);
-    }
-  }
-
-  // The par for Play Along: a fair time for a practiced player. A note on the same lane
-  // as the one before costs its own length; a lane change costs 0.55 s plus 0.045 s per LED.
-  int parTenths() {
-    const Song& S = SONGS[songI]; float t = 0;
-    for (int i = 1; i < S.len; i++) {
-      int a = laneOf(S.n[i - 1].s), b = laneOf(S.n[i].s);
-      if (a == b) t += durMs(S.n[i - 1], S.eighthMs) / 1000.0f;
-      else t += 0.55f + 0.045f * abs(a - b) * laneW;
-    }
-    return (int)(t * 10.0f + 0.5f);
-  }
-
-  void drawResult(const char* foot) {
-    char b[28], t1[8], t2[8];
+  // ---- the display ----
+  void drawText(const char* big, const char* small) {
     oled.clearBuffer();
-    if (mode == MD_ALONG) {
-      for (int k = 0; k < 3; k++) drawStar(40 + k * 24, 11, k < stars);
-      oled.setFont(u8g2_font_6x10_tr);
-      fmtTime(t1, sizeof t1, timeT); fmtTime(t2, sizeof t2, parT);
-      snprintf(b, sizeof b, "time %s  par %s", t1, t2); drawCentered(b, 34);
-      if (newBest) drawCentered("NEW BEST TIME!", 46);
-      else { fmtTime(t1, sizeof t1, bestOf[songI]); snprintf(b, sizeof b, "best %s", t1); drawCentered(b, 46); }
-    } else if (mode == MD_ECHO) {
-      drawTitle(eDone >= eN ? "PERFECT ECHO!" : "ECHO", 14);
-      oled.setFont(u8g2_font_6x10_tr);
-      snprintf(b, sizeof b, "you copied %d of %d", eDone, eN); drawCentered(b, 32);
-      if (newBest) drawCentered("NEW BEST!", 46);
-      else { snprintf(b, sizeof b, "best %d notes", bestOf[songI]); drawCentered(b, 46); }
-    } else {
-      int pct = 100 * hits / SONGS[songI].len;
-      snprintf(b, sizeof b, "IN TUNE %d%%", pct); drawTitle(b, 14);
-      oled.setFont(u8g2_font_6x10_tr);
-      snprintf(b, sizeof b, "%d of %d notes", hits, SONGS[songI].len); drawCentered(b, 32);
-      if (newBest) drawCentered("NEW BEST!", 46);
-      else { snprintf(b, sizeof b, "best %d%%", bestOf[songI]); drawCentered(b, 46); }
-    }
-    oled.setFont(u8g2_font_5x7_tr);
-    drawCentered(foot, 62);
-    oled.sendBuffer();
-  }
-
-  void drawStatus(const char* big, const char* small) {
-    oled.clearBuffer();
-    oled.setFont(u8g2_font_6x10_tr); drawCentered(SONGS[songI].name, 10);
+    drawCentered(SONG_NAMES[songNumber], 10, FONT_TEXT);
     drawTitle(big, 34);
-    oled.setFont(u8g2_font_6x10_tr); drawCentered(small, 56);
+    drawCentered(small, 56, FONT_TEXT);
     oled.sendBuffer();
   }
 
-  void toResult(uint32_t now, const char* foot) {
-    st = M_RESULT; t0 = now; againPlace(); flashLane = -1;
-    drawResult(foot);
-  }
-
-  // ---- starting each mode ----
-  void startMode(uint32_t now) {
-    curLane = lastCl = -1; flashLane = -1; lastOled = 0; vel = 0; velP = present ? ballPos : 0; velT = now;
-    if (mode == MD_ALONG) {
-      st = M_ALONG; idx = 0; tStart = 0; repeatAt = now + 700; lastNoteAt = 0; endAt = 0; parT = parTenths();
-    } else if (mode == MD_ECHO) {
-      eN = SONGS[songI].len < ECHO_MAX ? SONGS[songI].len : ECHO_MAX;
-      eLen = 2; eDone = 0; strikes = 0; ePos = 0; eNext = now + 600; st = M_ECHO_DEMO;
-    } else {
-      uint32_t e = 450; for (int k = 0; k < rLevel; k++) e = e * 10 / 11;      // 10 % faster each level
-      if (e < SONGS[songI].eighthMs) e = SONGS[songI].eighthMs;                // never faster than the real tempo
-      rEighth = (uint16_t)e; st = M_RHYTHM_COUNT; t0 = now; clicks = 0; hits = 0; rI = -1; leveled = false;
+  void drawStar(int x, int y, bool filled) {
+    int px[10], py[10];
+    for (int i = 0; i < 10; i++) {
+      float angle = i * 0.62832f - 1.5708f, radius = i % 2 ? 3.6f : 9.0f;
+      px[i] = x + (int)lroundf(radius * cosf(angle));
+      py[i] = y + (int)lroundf(radius * sinf(angle));
+    }
+    for (int i = 0; i < 10; i++) {
+      int j = (i + 1) % 10;
+      if (filled) oled.drawTriangle(x, y, px[i], py[i], px[j], py[j]);
+      oled.drawLine(px[i], py[i], px[j], py[j]);
     }
   }
-  void startSong(int s, uint32_t now) {
-    songI = s; buildLanes();
-    st = M_INTRO; t0 = now; flashLane = -1; idx = -1;
-    static const char* const TITLE[3] = {"PLAY ALONG", "ECHO", "RHYTHM"};
-    introCard(TITLE[mode], MODE_HOW[mode], PS_SOLO);
+
+  void showResult(uint32_t now) {
+    setPhase(RESULT, now);
+    flashKey = -1;
+    againPad.begin();
   }
 
-  void enter() { st = M_MODE; rLevel = 0; restartList(); }
+  // ---- Play Along ----
+  uint32_t started;                           // when the first note was played, 0 = not yet
+  uint32_t lastNoteAt, nextNoteAt;            // nextNoteAt: when a ball that stays on a key plays the next note on it
+  int keyBefore;
 
-  // ---- Echo helpers ----
-  void echoAccept(uint32_t now) {
-    const Song& S = SONGS[songI];
-    play(S.n[ePos].s, 330, 1.0f); flash(laneOf(S.n[ePos].s), now, 220);
-    lastReg = curLane; away = false; lastAcceptT = now; inLaneT0 = now;
-    ePos++; lastOled = 0;
-    if (ePos >= eLen) {                                   // the round is done
-      eDone = eLen;
-      if (eLen >= eN) {
-        newBest = eDone > bestOf[songI];
-        if (newBest) { bestOf[songI] = eDone; bestPut(MD_ECHO, songI, eDone); }
-        tune::play(SFX_WIN, 4); toResult(now, "again: roll onto GREEN");
+  // A fair time for a practiced player, in tenths of a second: a note on the same key takes as long
+  // as in the song. Going to another key takes 0.55 s, and 0.045 s more for each LED.
+  int parTime() {
+    float seconds = 0;
+    for (int i = 1; i < song->length; i++) {
+      int distance = abs(wantedKey(i) - wantedKey(i - 1));
+      if (distance) seconds += 0.55f + 0.045f * distance * NUM_LEDS / keys;
+      else seconds += lengthMs(i - 1, song->eighthMs) / 1000.0f;
+    }
+    return (int)(seconds * 10 + 0.5f);
+  }
+
+  void finishAlong(uint32_t now) {
+    int time = (nextNoteAt - started) / 100, par = parTime();
+    int stars = time <= par ? 3 : time <= par * 3 / 2 ? 2 : 1;
+    newBest = !bests[songNumber] || time < bests[songNumber];
+    char text[48];
+    oled.clearBuffer();
+    for (int i = 0; i < 3; i++) drawStar(40 + i * 24, 11, i < stars);
+    snprintf(text, sizeof text, "time %s  par %s", (const char*)TimeText(time), (const char*)TimeText(par));
+    drawCentered(text, 34, FONT_TEXT);
+    snprintf(text, sizeof text, "best %s", (const char*)TimeText(bests[songNumber]));
+    drawCentered(newBest ? "NEW BEST TIME!" : text, 46);
+    drawCentered("now listen: your song!", 62, FONT_SMALL);
+    oled.sendBuffer();
+    if (newBest) saveBest(time);
+    setPhase(ENCORE, now);
+    note = -1;
+    nextNoteAt = now + 700;
+    flashKey = -1;
+  }
+
+  void startAlong(uint32_t now) {
+    setPhase(ALONG, now);
+    note = 0;
+    started = lastNoteAt = 0;
+    nextNoteAt = now + 700;
+    keyBefore = -1;
+  }
+
+  void tickAlong(uint32_t now) {
+    if (note == song->length) {
+      if (now >= nextNoteAt) {                // the last note has faded
+        finishAlong(now);
         return;
       }
-      eLen += (eLen < 6) ? 1 : 2;
-      if (eLen > eN) eLen = eN;
-      ePos = 0; eNext = now + 900; st = M_ECHO_DEMO;
+    } else if (ballKey == wantedKey(note)) {
+      bool arrived = ballKey != keyBefore && now - lastNoteAt >= 90;
+      if (arrived || now >= nextNoteAt) {
+        uint32_t ms = lengthMs(note, song->eighthMs);
+        play(song->notes[note].semitone, soundMs(ms));
+        flash(ballKey, now, 130);
+        if (!started) started = now;
+        lastNoteAt = now;
+        nextNoteAt = now + ms;
+        note++;
+      }
+    }
+    keyBefore = ballKey;
+
+    if (every(16, lastFrame, now)) {
+      int next = wantedKey(note + 1);
+      drawKeys(now, wantedKey(note), next == wantedKey(note) ? -1 : next, 0.22f);
+    }
+    if (every(300, lastText, now)) {
+      char text[24];
+      snprintf(text, sizeof text, "note %d of %d", min(note + 1, song->length), song->length);
+      drawText(TimeText(started ? (now - started) / 100 : 0), text);
     }
   }
-  void echoStrike(uint32_t now) {
-    strikes++; cue(CUE_ERROR, 170, 260); flashLane = -1;
-    st = M_ECHO_MISS; t0 = now; lastOled = 0;
+
+  void tickEncore(uint32_t now) {             // the whole song, as a light show
+    if (now >= nextNoteAt) {
+      note++;
+      if (note == song->length) {
+        showResult(now);
+        oled.setDrawColor(0);                 // only the last line of the display changes
+        oled.drawBox(0, 54, 128, 10);
+        oled.setDrawColor(1);
+        drawCentered("again: roll onto GREEN", 62, FONT_SMALL);
+        oled.sendBuffer();
+        return;
+      }
+      uint32_t ms = lengthMs(note, song->eighthMs);
+      play(song->notes[note].semitone, soundMs(ms));
+      flash(wantedKey(note), now, soundMs(ms));
+      nextNoteAt = now + ms;
+    }
+    if (every(16, lastFrame, now)) drawKeys(now);
+  }
+
+  // ---- Echo ----
+  const int ECHO_NOTES = 16;                  // it uses the beginning of the song
+  int echoLength, echoDone, strikes;          // the notes of this round; of the last complete one; the mistakes
+  int lastKey;                                // the key of the last note. The ball has to leave it, or rest...
+  bool leftLastKey;                           // ...on it a little longer, to play it again
+  int restKey;
+  uint32_t restSince, lastPlayed;
+
+  int echoTotal() { return min(song->length, ECHO_NOTES); }
+
+  void startListen(uint32_t now, uint32_t pause) {
+    setPhase(ECHO_LISTEN, now);
+    note = 0;
+    nextNoteAt = now + pause;
+  }
+  void startEcho(uint32_t now) {
+    echoLength = 2;
+    echoDone = strikes = 0;
+    startListen(now, 600);
+  }
+
+  void finishEcho(uint32_t now) {
+    showResult(now);
+    newBest = echoDone > bests[songNumber];
+    char text[28];
+    oled.clearBuffer();
+    drawTitle(echoDone == echoTotal() ? "PERFECT ECHO!" : "ECHO", 14);
+    snprintf(text, sizeof text, "you copied %d of %d", echoDone, echoTotal());
+    drawCentered(text, 32, FONT_TEXT);
+    snprintf(text, sizeof text, "best %d notes", bests[songNumber]);
+    drawCentered(newBest ? "NEW BEST!" : text, 46);
+    drawCentered("again: roll onto GREEN", 62, FONT_SMALL);
+    oled.sendBuffer();
+    if (newBest) saveBest(echoDone);
+  }
+
+  void tickListen(uint32_t now) {
+    if (now >= nextNoteAt) {
+      if (note == echoLength) {               // your turn
+        setPhase(ECHO_REPEAT, now);
+        note = 0;
+        lastKey = restKey = ballKey;
+        leftLastKey = false;
+        restSince = lastPlayed = now;
+        cue(CUE_READY);
+        return;
+      }
+      uint32_t ms = lengthMs(note, song->eighthMs) * 13 / 10;  // a little slower than the song
+      play(song->notes[note].semitone, soundMs(ms));
+      flash(wantedKey(note), now, soundMs(ms));
+      nextNoteAt = now + ms;
+      note++;
+    }
+    if (every(16, lastFrame, now)) drawKeys(now);
+    if (every(400, lastText, now)) {
+      char text[24];
+      snprintf(text, sizeof text, "%d notes", echoLength);
+      drawText("WATCH", text);
+    }
+  }
+
+  void echoNote(uint32_t now) {
+    play(song->notes[note].semitone, 330);
+    flash(ballKey, now, 220);
+    lastKey = ballKey;
+    leftLastKey = false;
+    lastPlayed = restSince = now;
+    lastText = 0;
+    note++;
+    if (note < echoLength) return;
+    echoDone = echoLength;
+    if (echoDone == echoTotal()) {
+      finishEcho(now);
+      playTune(TUNE_WIN);
+    } else {
+      echoLength = min(echoLength + (echoLength < 6 ? 1 : 2), echoTotal());
+      startListen(now, 900);
+    }
+  }
+
+  void echoMistake(uint32_t now) {
+    setPhase(ECHO_MISTAKE, now);
+    strikes++;
+    flashKey = -1;
+    cue(CUE_ERROR);
+  }
+
+  void tickRepeat(uint32_t now) {
+    if (ballKey != restKey) {
+      restKey = ballKey;
+      restSince = now;
+    }
+    if (ballKey >= 0 && ballKey != lastKey) leftLastKey = true;
+    bool rests = ballKey >= 0 && now - restSince >= 450 && fabsf(ballSpeed) < 8;
+    bool right = ballKey == wantedKey(note);
+    if (rests && leftLastKey) {
+      if (right) echoNote(now);
+      else echoMistake(now);
+    } else if (rests && right && now - lastPlayed >= 650) {
+      echoNote(now);
+    } else if (now - lastPlayed >= 15000) {
+      echoMistake(now);
+    }
+    if (phase != ECHO_REPEAT) return;
+    if (every(16, lastFrame, now)) drawKeys(now);
+    if (every(300, lastText, now)) {
+      char text[24];
+      snprintf(text, sizeof text, "%d of %d  strikes %d/3", note, echoLength, strikes);
+      drawText("YOUR TURN", text);
+    }
+  }
+
+  void tickMistake(uint32_t now) {            // plays the note it should have been
+    uint32_t ms = now - phaseStart;
+    int wanted = wantedKey(note);
+    if (ms >= 350 && flashKey != wanted) {
+      play(song->notes[note].semitone, 420);
+      flash(wanted, now, 500);
+    }
+    if (every(16, lastFrame, now)) drawKeys(now);
+    if (every(400, lastText, now)) {
+      char text[24];
+      snprintf(text, sizeof text, "strike %d of 3", strikes);
+      drawText("NOT QUITE", text);
+    }
+    if (ms < 1400) return;
+    flashKey = -1;
+    if (strikes == 3) finishEcho(now);
+    else startListen(now, 300);
+  }
+
+  // ---- Rhythm ----
+  int level;                                  // how many times it has got faster
+  uint16_t eighthMs;                          // the speed now
+  int hits, clicks;
+  bool hit;                                   // the ball has been on the key of this note
+  uint32_t noteStart;
+
+  void startRhythm(uint32_t now) {
+    setPhase(COUNT_IN, now);
+    uint32_t ms = 450;
+    for (int i = 0; i < level; i++) ms = ms * 10 / 11;
+    eighthMs = max(ms, (uint32_t)song->eighthMs);              // never faster than the song
+    clicks = hits = 0;
+  }
+
+  void tickCountIn(uint32_t now) {
+    uint32_t beat = eighthMs * 2, ms = now - phaseStart;
+    if (clicks < 4 && ms >= clicks * beat) {
+      clicks++;
+      beep(1300, 35);
+      lastText = 0;
+    }
+    if (ms >= 4 * beat) {
+      setPhase(IN_TIME, now);
+      note = -1;
+      nextNoteAt = now;
+      return;
+    }
+    if (every(16, lastFrame, now)) drawKeys(now, -1, wantedKey(0), 0.30f);
+    if (every(400, lastText, now)) {
+      char text[24];
+      snprintf(text, sizeof text, "%d ...", 5 - clicks);
+      drawText("GET READY", text);
+    }
+  }
+
+  void finishRhythm(uint32_t now) {
+    showResult(now);
+    int percent = 100 * hits / song->length;
+    newBest = percent > bests[songNumber];
+    bool faster = percent >= 70 && eighthMs > song->eighthMs;
+    if (faster) level++;
+    char text[28];
+    oled.clearBuffer();
+    snprintf(text, sizeof text, "IN TUNE %d%%", percent);
+    drawTitle(text, 14);
+    snprintf(text, sizeof text, "%d of %d notes", hits, song->length);
+    drawCentered(text, 32, FONT_TEXT);
+    snprintf(text, sizeof text, "best %d%%", bests[songNumber]);
+    drawCentered(newBest ? "NEW BEST!" : text, 46);
+    drawCentered(faster ? "again (faster): GREEN" : "again: roll onto GREEN", 62, FONT_SMALL);
+    oled.sendBuffer();
+    if (newBest) saveBest(percent);
+  }
+
+  void tickInTime(uint32_t now) {
+    if (now >= nextNoteAt) {
+      note++;
+      if (note == song->length) {
+        finishRhythm(now);
+        return;
+      }
+      uint32_t ms = lengthMs(note, eighthMs);
+      noteStart = now;
+      nextNoteAt = now + ms;
+      hit = ballKey == wantedKey(note);
+      play(song->notes[note].semitone, soundMs(ms), hit ? 1 : 0.35f);       // softer when the ball isn't there
+      if (hit) {
+        hits++;
+        flash(ballKey, now, 150);
+      }
+    } else if (!hit && ballKey == wantedKey(note)) {           // it has come while the note sounds
+      hit = true;
+      hits++;
+      flash(ballKey, now, 150);
+      uint32_t left = nextNoteAt - now;
+      if (left > 120) play(song->notes[note].semitone, soundMs(left));
+    }
+
+    if (every(16, lastFrame, now)) {
+      int next = wantedKey(note + 1);
+      float share = (float)(now - noteStart) / (nextNoteAt - noteStart);    // the next key brightens as its turn comes
+      drawKeys(now, wantedKey(note), next == wantedKey(note) ? -1 : next, 0.12f + 0.38f * min(share, 1.0f));
+    }
+    if (every(400, lastText, now)) {
+      char big[28], small[48];
+      snprintf(big, sizeof big, "%d/%d", hits, note + 1);
+      snprintf(small, sizeof small, "in tune   note %d/%d", note + 1, song->length);
+      drawText(big, small);
+    }
+  }
+
+  // ---- choosing, and the opening card ----
+  LongList songList;
+
+  const char* describeMode(int item) { return MODE_LINES[item]; }
+  const char* describeSong(int place) {
+    static char text[26];
+    int i = songList.itemAt(place);
+    if (i < 0) return "";
+    if (!bests[i]) return "not played yet";
+    if (mode == PLAY_ALONG) snprintf(text, sizeof text, "best time %s", (const char*)TimeText(bests[i]));
+    else snprintf(text, sizeof text, mode == ECHO ? "best: %d notes" : "best: %d%% in tune", bests[i]);
+    return text;
+  }
+
+  void chooseSong(uint32_t now) {
+    setPhase(CHOOSE_SONG, now);
+    restartList();
+    loadBests();
+  }
+
+  void tickChooseMode(uint32_t now) {
+    int picked = listMenu(now, "MUSIC", MODE_NAMES, nullptr, describeMode);
+    if (picked == 3) goScreen(GAMES_MENU);
+    else if (picked >= 0) {
+      mode = (Mode)picked;
+      songList.page = 0;
+      chooseSong(now);
+    }
+  }
+
+  void tickChooseSong(uint32_t now) {
+    int picked = songList.pick(now, "pick a song", "more songs", "More Songs", SONG_NAMES, SONGS, nullptr, describeSong);
+    if (picked == LongList::BACK) {
+      setPhase(CHOOSE_MODE, now);
+      restartList();
+    } else if (picked >= 0) {
+      songNumber = picked;
+      song = &SONG[picked];
+      buildKeys();
+      setPhase(INTRO, now);
+      note = flashKey = -1;
+      introCard(MODE_TITLES[mode], MODE_HOW[mode], ONE_PLAYER);
+    }
+  }
+
+  void startGame(uint32_t now) {
+    flashKey = -1;
+    if (mode == PLAY_ALONG) startAlong(now);
+    else if (mode == ECHO) startEcho(now);
+    else startRhythm(now);
+  }
+
+  void tickIntro(uint32_t now) {              // the keys light up and sound, one after another
+    int ms = now - phaseStart, k = ms < 700 ? -1 : (ms - 700) / 240;
+    if (k >= 0 && k < keys && k != flashKey) {
+      play(keyNotes[k], 200);
+      flash(k, now, 200);
+    }
+    if (every(25, lastFrame, now)) drawKeys(now);
+    if (ms >= 700 + keys * 240 + 900) startGame(now);
+  }
+
+  void tickResult(uint32_t now) {
+    if (every(25, lastFrame, now)) {
+      strip.clear();
+      bool again = againPad.draw(now);
+      ballGlow(0xFFFFFF, 1.8f);
+      strip.show();
+      if (again) {
+        cue(CUE_STEP);
+        startGame(now);
+        return;
+      }
+    }
+    if (now - phaseStart >= 30000) chooseSong(now);
+  }
+
+  void enter() {
+    phase = CHOOSE_MODE;
+    level = 0;
+    ballKey = -1;
   }
 
   void tick(uint32_t now) {
-    if (now - velT >= 40) {                               // the ball's speed, LEDs per second
-      float dt = (now - velT) / 1000.0f;
-      if (present) { vel += 0.5f * ((ballPos - velP) / dt - vel); velP = ballPos; } else vel = 0;
-      velT = now;
-    }
-    const Song& S = SONGS[songI];
-
-    switch (st) {
-    case M_MODE: {
-      menuTop = modeTop;
-      int pick = listMenu(now, "MUSIC", MODE_ITEMS, 4);
-      if (pick == 3) { goScreen(SCR_GAMES); break; }
-      if (pick >= 0) {
-        mode = (uint8_t)pick; st = M_SONG; songPage = 0; restartList();
-        for (int i = 0; i < NSONG; i++) bestOf[i] = bestGet(mode, i);
-      }
-      break; }
-
-    case M_SONG: {
-      menuTop = songTop;
-      if (!songPage) {
-        int pick = listMenu(now, "pick a song", SONG_ITEMS1, 6);
-        if (pick == 5) { st = M_MODE; restartList(); }
-        else if (pick == 4) { songPage = 1; restartList(); }
-        else if (pick >= 0) startSong(pick, now);
-      } else {
-        int pick = listMenu(now, "more songs", SONG_ITEMS2, 3);
-        if (pick == 2) { songPage = 0; restartList(); }
-        else if (pick >= 0) startSong(4 + pick, now);
-      }
-      break; }
-
-    case M_INTRO: {                                       // the how-to card, while the keys light up one by one
-      uint32_t el = now - t0;
-      int k = el < 700 ? -1 : (int)((el - 700) / 240);
-      if (k >= 0 && k < nLane && k != idx) { idx = k; play(laneS[k], 200, 1.0f); flash(k, now, 200); }
-      if (now - lastFrame >= 25) { lastFrame = now; drawLanes(now, -1, -1, 0); strip.show(); }
-      if (el >= 700 + (uint32_t)nLane * 240 + 900) startMode(now);
-      break; }
-
-    case M_ALONG: {
-      int cl = laneNow();
-      if (idx < S.len) {
-        int L = laneOf(S.n[idx].s);
-        bool trigger = false;
-        if (cl == L) {
-          if (lastCl != L && now - lastNoteAt >= 90) trigger = true;          // the ball has just arrived
-          else if (now >= repeatAt) trigger = true;                           // it stayed: the next note on this lane
-        }
-        if (trigger) {
-          uint32_t d = durMs(S.n[idx], S.eighthMs);
-          play(S.n[idx].s, soundMs(d), 1.0f); flash(L, now, 130);
-          if (!tStart) tStart = now;
-          lastNoteAt = now; repeatAt = now + d; idx++;
-          if (idx >= S.len) endAt = now + d;
-        }
-      } else if (now >= endAt) {                          // the last note has rung out: score it
-        timeT = (int)((endAt - tStart) / 100);
-        stars = timeT <= parT ? 3 : (timeT <= parT * 3 / 2 ? 2 : 1);
-        newBest = !bestOf[songI] || timeT < bestOf[songI];
-        if (newBest) { bestOf[songI] = timeT; bestPut(MD_ALONG, songI, timeT); }
-        st = M_ENCORE; t0 = now + 700; idx = -1; noteEnd = t0; flashLane = -1;
-        drawResult("now listen: your song!");
-        break;
-      }
-      lastCl = cl;
-      if (now - lastFrame >= 16) {
-        lastFrame = now;
-        int L = idx < S.len ? laneOf(S.n[idx].s) : -1;
-        int L2 = idx + 1 < S.len ? laneOf(S.n[idx + 1].s) : -1;
-        drawLanes(now, L, L2 == L ? -1 : L2, 0.22f);
-        strip.show();
-      }
-      if (now - lastOled >= 300) {
-        lastOled = now;
-        char big[12], sm[24];
-        if (tStart) fmtTime(big, sizeof big, (int)((now - tStart) / 100)); else snprintf(big, sizeof big, "0:00");
-        snprintf(sm, sizeof sm, "note %d of %d", idx < S.len ? idx + 1 : S.len, S.len);
-        drawStatus(big, sm);
-      }
-      break; }
-
-    case M_ENCORE: {                                      // the whole song at its real tempo, as a light show
-      if (now >= noteEnd && now >= t0) {
-        idx++;
-        if (idx >= S.len) { toResult(now, "again: roll onto GREEN"); break; }
-        uint32_t d = durMs(S.n[idx], S.eighthMs);
-        play(S.n[idx].s, soundMs(d), 1.0f); flash(laneOf(S.n[idx].s), now, soundMs(d));
-        noteEnd = now + d;
-      }
-      if (now - lastFrame >= 16) { lastFrame = now; drawLanes(now, -1, -1, 0); strip.show(); }
-      break; }
-
-    case M_ECHO_DEMO: {
-      if (now >= eNext) {
-        if (ePos < eLen) {
-          uint32_t d = durMs(S.n[ePos], S.eighthMs) * 13 / 10;    // a little slower than the real tempo
-          play(S.n[ePos].s, soundMs(d), 1.0f); flash(laneOf(S.n[ePos].s), now, soundMs(d));
-          eNext = now + d; ePos++;
-        } else {                                          // your turn
-          st = M_ECHO_IN; ePos = 0; lastOled = 0; t0 = now;
-          lastReg = laneNow(); away = false; inLaneK = lastReg; inLaneT0 = now; lastAcceptT = now;
-          cue(CUE_READY, 1200, 40);
-          break;                                          // "YOUR TURN" is drawn on the very next pass
-        }
-      }
-      if (now - lastFrame >= 16) { lastFrame = now; drawLanes(now, -1, -1, 0); strip.show(); }
-      if (now - lastOled >= 400) { lastOled = now; char sm[24]; snprintf(sm, sizeof sm, "%d notes", eLen); drawStatus("WATCH", sm); }
-      break; }
-
-    case M_ECHO_IN: {
-      int cl = laneNow();
-      if (cl != inLaneK) { inLaneK = cl; inLaneT0 = now; }
-      if (cl >= 0 && cl != lastReg) away = true;
-      int E = laneOf(S.n[ePos].s);
-      bool settled = cl >= 0 && now - inLaneT0 >= 450 && fabsf(vel) < 8.0f;
-      if (settled && (cl != lastReg || away)) { if (cl == E) echoAccept(now); else echoStrike(now); }
-      else if (settled && cl == E && now - lastAcceptT >= 650) echoAccept(now);       // staying put repeats the note
-      else if (now - lastAcceptT >= 15000) echoStrike(now);
-      if (st != M_ECHO_IN) break;
-      if (now - lastFrame >= 16) { lastFrame = now; drawLanes(now, -1, -1, 0); strip.show(); }
-      if (now - lastOled >= 300) {
-        lastOled = now;
-        char sm[24]; snprintf(sm, sizeof sm, "%d of %d  strikes %d/3", ePos, eLen, strikes);
-        drawStatus("YOUR TURN", sm);
-      }
-      break; }
-
-    case M_ECHO_MISS: {                                   // show and play the note it should have been
-      uint32_t el = now - t0;
-      int E = laneOf(S.n[ePos].s);
-      if (el >= 350 && flashLane != E) { play(S.n[ePos].s, 420, 1.0f); flash(E, now, 500); }
-      if (now - lastFrame >= 16) { lastFrame = now; drawLanes(now, -1, -1, 0); strip.show(); }
-      if (now - lastOled >= 400) { lastOled = now; char sm[24]; snprintf(sm, sizeof sm, "strike %d of 3", strikes); drawStatus("NOT QUITE", sm); }
-      if (el >= 1400) {
-        if (strikes >= 3) {
-          newBest = eDone > bestOf[songI];
-          if (newBest) { bestOf[songI] = eDone; bestPut(MD_ECHO, songI, eDone); }
-          toResult(now, "again: roll onto GREEN");
-        } else { ePos = 0; eNext = now + 300; st = M_ECHO_DEMO; flashLane = -1; lastOled = 0; }
-      }
-      break; }
-
-    case M_RHYTHM_COUNT: {                                // four clicks, then the song starts
-      uint32_t beat = (uint32_t)rEighth * 2;
-      if (clicks < 4 && now - t0 >= (uint32_t)clicks * beat) { clicks++; beep(1300, 35); lastOled = 0; }
-      if (now - t0 >= 4 * beat) { st = M_RHYTHM; rI = -1; noteEnd = now; lastOled = 0; break; }
-      if (now - lastFrame >= 16) { lastFrame = now; drawLanes(now, -1, laneOf(S.n[0].s), 0.30f); strip.show(); }
-      if (now - lastOled >= 400) { lastOled = now; char sm[24]; snprintf(sm, sizeof sm, "%d ...", 5 - (clicks ? clicks : 1)); drawStatus("GET READY", sm); }
-      break; }
-
-    case M_RHYTHM: {
-      int cl = laneNow();
-      if (now >= noteEnd) {
-        rI++;
-        if (rI >= S.len) {
-          int pct = 100 * hits / S.len;
-          newBest = pct > bestOf[songI];
-          if (newBest) { bestOf[songI] = pct; bestPut(MD_RHYTHM, songI, pct); }
-          leveled = pct >= 70 && rEighth > S.eighthMs;
-          if (leveled) rLevel++;
-          toResult(now, leveled ? "again (faster): GREEN" : "again: roll onto GREEN");
-          break;
-        }
-        uint32_t d = durMs(S.n[rI], rEighth);
-        noteStart = now; noteEnd = now + d;
-        hit = (cl == laneOf(S.n[rI].s));
-        if (hit) { hits++; flash(cl, now, 150); }
-        play(S.n[rI].s, soundMs(d), hit ? 1.0f : 0.35f);  // out of its lane the note still plays, softly
-      } else if (!hit && cl == laneOf(S.n[rI].s)) {       // arrived while it sounds: it rings out in full
-        hit = true; hits++; flash(cl, now, 150);
-        if (noteEnd - now > 120) play(S.n[rI].s, soundMs(noteEnd - now), 1.0f);
-      }
-      if (now - lastFrame >= 16) {
-        lastFrame = now;
-        int L = laneOf(S.n[rI].s), L2 = rI + 1 < S.len ? laneOf(S.n[rI + 1].s) : -1;
-        float near = (float)(now - noteStart) / (float)(noteEnd - noteStart);     // the next lane brightens as its turn nears
-        drawLanes(now, L, L2 == L ? -1 : L2, 0.12f + 0.38f * (near > 1 ? 1 : near));
-        strip.show();
-      }
-      if (now - lastOled >= 400) {
-        lastOled = now;
-        char big[28], sm[48];
-        snprintf(big, sizeof big, "%d/%d", hits, rI + 1);
-        snprintf(sm, sizeof sm, "in tune   note %d/%d", rI + 1, S.len);
-        drawStatus(big, sm);
-      }
-      break; }
-
-    case M_RESULT:
-      if (now - lastFrame >= 25) {
-        lastFrame = now;
-        strip.clear();
-        bool again = againTick(now, 1200);
-        ballGlow(0xFFFFFF, 1.8f);
-        strip.show();
-        if (again) { cue(CUE_STEP, 880, 80); startMode(now); break; }
-      }
-      if (now - t0 >= 30000) {                            // nobody came back: the song list
-        st = M_SONG; restartList();
-        for (int i = 0; i < NSONG; i++) bestOf[i] = bestGet(mode, i);
-      }
-      break;
+    if (phase > CHOOSE_SONG) updateBallKey();
+    switch (phase) {
+      case CHOOSE_MODE:  tickChooseMode(now); break;
+      case CHOOSE_SONG:  tickChooseSong(now); break;
+      case INTRO:        tickIntro(now); break;
+      case ALONG:        tickAlong(now); break;
+      case ENCORE:       tickEncore(now); break;
+      case ECHO_LISTEN:  tickListen(now); break;
+      case ECHO_REPEAT:  tickRepeat(now); break;
+      case ECHO_MISTAKE: tickMistake(now); break;
+      case COUNT_IN:     tickCountIn(now); break;
+      case IN_TIME:      tickInTime(now); break;
+      case RESULT:       tickResult(now); break;
     }
   }
 }
+
+const Screen MUSIC = {"Music", music::enter, music::tick};

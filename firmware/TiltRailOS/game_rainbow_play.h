@@ -1,34 +1,33 @@
+// Rainbow Play: no rules and no score. The ball glows in the color of its place and plays a
+// tone that gets higher toward the left.
+//
+// This is the shortest game, and a good one to copy. README.md tells how to add your own.
 #pragma once
+#include "game_kit.h"
 
-// ============================================================================
-// APP: RAINBOW PLAY (v5 freeplay: positional rainbow glow + theremin)
-// ============================================================================
 namespace rainbowPlay {
-  uint32_t lastShow = 0, lastTone = 0;
-  void enter() { introCard("RAINBOW PLAY", "roll and listen. lift the ball to leave", PS_NONE); }
+  uint32_t lastFrame, lastTone;
+
+  void enter() {
+    introCard("RAINBOW PLAY", "roll and listen. lift the ball to leave");
+  }
+
   void tick(uint32_t now) {
-    if (now - lastShow >= 8) {
+    if (every(8, lastFrame, now)) {
       strip.clear();
-      if (present) {
-        int base = (int)floorf(ballPos);
-        for (int i = base - 2; i <= base + 3; i++) {
-          if (i < 0 || i >= NUM_LEDS) continue;
-          float w = 1.0f - fabsf((float)i - ballPos) / 2.5f;
-          if (w <= 0) continue;
-          uint16_t hue = (uint16_t)((uint32_t)i * 54613UL / (NUM_LEDS - 1));
-          strip.setPixelColor(i, strip.gamma32(strip.ColorHSV(hue, 255, (uint8_t)(255 * w))));
-        }
+      for (int i = 0; i < NUM_LEDS && present; i++) {
+        float light = 1.0f - fabsf(i - ballPos) / 2.5f;        // brightest at the ball, dark 2.5 LEDs away
+        if (light > 0) strip.setPixelColor(i, strip.gamma32(strip.ColorHSV(rainbowHue(i), 255, (uint8_t)(255 * light))));
       }
-      strip.show(); lastShow = now;
+      strip.show();
     }
-    if (!present) buzzOff();
-    else if (now - lastTone >= 20) {
-#if !HAS_SPEAKER
-      beep(120.0f * powf(2.0f, rawCounts / 1024.0f));
-#else
-      beep(165.0f * powf(2.0f, rawCounts / 1365.0f));     // v9.0.0: three octaves, E3 to E6: lower and rounder on a speaker
-#endif
-      lastTone = now;
+
+    if (!present) silence();
+    else if (every(20, lastTone, now)) {
+      float share = 1.0f - ballPos / LAST_LED;                 // 0 at the right end, 1 at the left
+      beep(165.0f * powf(2.0f, 3.0f * share));                 // three octaves
     }
   }
 }
+
+const Screen RAINBOW_PLAY = {"Rainbow Play", rainbowPlay::enter, rainbowPlay::tick};

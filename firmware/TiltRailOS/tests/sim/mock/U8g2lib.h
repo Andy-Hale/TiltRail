@@ -5,7 +5,7 @@
 #include "u8g2.h"
 #define U8X8_PIN_NONE 255
 namespace simw {
-  extern uint8_t screen[64][128];          // what was last sent, as the player sees it (upright)
+  extern uint8_t oledDots[64][128];          // what was last sent, as the player sees it (upright)
   extern uint32_t oledFrames; extern bool oledOn; extern int oledContrast;
   void textCheck(const char* s, int x, int y, int w, bool clipped);
   uint8_t u8cb(u8x8_t*, uint8_t, uint8_t, void*);
@@ -25,7 +25,7 @@ public:
     const uint8_t* b = u8g2_GetBufferPtr(&u8g2);
     for (int y = 0; y < 64; y++) for (int x = 0; x < 128; x++) {
       int v = (b[(y / 8) * 128 + x] >> (y & 7)) & 1;
-      if (flipped) simw::screen[63 - y][127 - x] = (uint8_t)v; else simw::screen[y][x] = (uint8_t)v;
+      if (flipped) simw::oledDots[63 - y][127 - x] = (uint8_t)v; else simw::oledDots[y][x] = (uint8_t)v;
     }
     simw::oledFrames++;
     simw::advanceUs(22000);                // a full frame over 400 kHz I2C

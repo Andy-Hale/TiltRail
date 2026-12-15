@@ -1,151 +1,167 @@
+// Rail Check: finds dirt and damage. Follow the green light with the ball, four times along the
+// rails. Then the display says how good the contact was, and the strips show where it was bad.
 #pragma once
+#include "screens.h"
 
-// v8.1.0: what a contact score means (first estimates from the first G2: about 99 % and up
-// just after an alcohol wipe; the device was hard to use when the old "contact" figure read
-// 87-98 %). Tune them once more units have been measured.
-const float CONTACT_GOOD = 97.0f;      // at or above: clean
-const float CONTACT_FAIR = 90.0f;      // below: wipe the rails and ball now
-
-// ============================================================================
-// APP: RAIL CHECK — guided self-diagnosis. The user follows a green pacer
-// end-to-end 4 times at steady speed; the firmware logs micro-dropouts and
-// position glitches per LED bin, then paints a defect map on the strip.
-// (The FDC concept as a user routine: the track inspects itself.)
-// ============================================================================
 namespace railCheck {
-  enum RS { INTRO, ALIGN, COUNT, PASS, RESULT };
-  RS st; int passN; bool fwd;
-  float pacer, lastP;
-  bool wasPresent;
-  uint32_t lastGaps;                // v7.5.1: gapEvents at the previous 20 Hz sample
-  uint32_t t0, lastFrame, lastOled, lastSamp, lastMove, holdT0v;
-  uint16_t visits[43]; uint8_t drops[43]; uint8_t stut[43];
-  int worstBin, worstScore, binsBad;
-  uint32_t rs0, rb0; float score;   // v8.1.0: the contact score over the four passes
   const int PASSES = 4;
-  const float SPEED = 7.0f;      // pacer speed, LEDs/second (~steady slow roll)
+  const float SPEED = 7.0f;                   // of the green light, in LEDs per second: a slow roll
 
-  int binOf(float p) { int b = (int)(p + 0.5f); if (b < 0) b = 0; if (b > 42) b = 42; return b; }
-  float startP() { return fwd ? 1.0f : (float)(NUM_LEDS - 2); }
-  float endP()   { return fwd ? (float)(NUM_LEDS - 2) : 1.0f; }
+  enum Phase : uint8_t { INTRO, TO_START, READY, PASS, RESULT };
+  Phase phase;
+  uint32_t phaseStart, lastFrame, lastText, lastSample;
+  int passes;                                 // that are done
+  bool toRight;
+  float guide;                                // where the green light is
+  uint32_t guideMoved;
+  Hold hold;
+
+  float lastPos;
+  uint32_t lastGaps, rollingBefore, badBefore;
+  uint8_t gaps[NUM_LEDS], jumps[NUM_LEDS];    // the faults found at each LED
+  float score;
+
+  int faultsAt(int led) { return gaps[led] * 3 + jumps[led]; }
+  float startPlace() { return toRight ? 1 : LAST_LED - 1; }
+  float endPlace() { return toRight ? LAST_LED - 1 : 1; }
+
+  void setPhase(Phase next, uint32_t now) {
+    phase = next;
+    phaseStart = now;
+  }
+
+  void goToStart(uint32_t now) {
+    setPhase(TO_START, now);
+    hold.reset();
+  }
+
+  void tickToStart(uint32_t now) {
+    if (every(25, lastFrame, now)) {
+      strip.clear();
+      float blink = 0.5f + 0.5f * sinf(now * 0.012f);
+      strip.setPixelColor((int)startPlace(), ledColor(0, (uint8_t)(200 * blink), 0));
+      ballGlow(0xFFFFFF, 2.0f);
+      strip.show();
+    }
+    if (hold.at(startPlace(), 3.0f, 800, now)) {
+      setPhase(READY, now);
+      cue(CUE_READY);
+    }
+  }
+
+  void startPass(uint32_t now) {
+    setPhase(PASS, now);
+    guide = startPlace();
+    guideMoved = lastSample = now;
+    lastPos = present ? rawPos : guide;
+    lastGaps = contact.longGaps;
+    cue(CUE_GO);
+  }
+
+  // Which faults belong to the place where the ball is now?
+  void lookForFaults() {
+    if (present) {
+      int led = constrain((int)(rawPos + 0.5f), 0, LAST_LED);
+      if (contact.longGaps != lastGaps && gaps[led] < 250) gaps[led]++;
+      if (fabsf(rawPos - lastPos) > 2.0f && jumps[led] < 250) jumps[led]++;
+      lastPos = rawPos;
+    }
+    lastGaps = contact.longGaps;
+  }
+
+  void showResult(uint32_t now) {
+    setPhase(RESULT, now);
+    int worst = 0, flagged = 0;               // worst 0: there is no bad spot
+    for (int led = 1; led < LAST_LED; led++) {
+      if (faultsAt(led) > 0) flagged++;
+      if (faultsAt(led) > (worst ? faultsAt(worst) : 0)) worst = led;
+    }
+    score = contactScore(contact.rolling - rollingBefore, contact.bad - badBefore);
+    bool good = score >= CONTACT_GOOD;
+    char title[24], text[64];
+    snprintf(title, sizeof title, "CONTACT %d%%", (int)(score + 0.5f));
+    if (score < CONTACT_FAIR) strcpy(text, "wipe the rails and ball with alcohol");
+    else if (!good) strcpy(text, "fair: wipe the rails and ball soon");
+    else if (!worst) strcpy(text, "rails clean, no bad spots");
+    else snprintf(text, sizeof text, "rails clean. look near LED %d", worst);
+    showMessage(title, text);
+    cue(good && !worst ? CUE_SELECT : CUE_BACK);
+    Serial.printf("\n>> Rail Check: contact score %.1f %%, worst spot %s%d, %d LEDs flagged\n",
+                  score, worst ? "near LED " : "none ", worst, flagged);
+  }
+
+  void passDone(uint32_t now) {
+    passes++;
+    toRight = !toRight;
+    if (passes == PASSES) {
+      showResult(now);
+      return;
+    }
+    goToStart(now);
+    cue(CUE_STEP);
+    showMessage("GOOD PASS", toRight ? "now: ball to LEFT end" : "now: ball to RIGHT end");
+  }
+
+  void tickPass(uint32_t now) {
+    int direction = toRight ? 1 : -1;
+    bool keepsUp = present && (guide - ballPos) * direction < 5.0f;
+    if (keepsUp) guide += direction * SPEED * (now - guideMoved) / 1000.0f;      // otherwise it waits
+    guideMoved = now;
+
+    if (every(50, lastSample, now)) lookForFaults();
+    if (every(12, lastFrame, now)) {
+      strip.clear();
+      glowAt(guide, 0x00C832, 2.0f);
+      ballGlow(0xFFFFFF, 1.8f);
+      strip.show();
+    }
+    if (every(600, lastText, now)) {
+      char text[40];
+      snprintf(text, sizeof text, "pass %d of %d: nice and steady", passes + 1, PASSES);
+      showMessage("FOLLOW THE PACER", text);
+    }
+    if ((guide - endPlace()) * direction >= 0) passDone(now);
+  }
+
+  void tickResult(uint32_t now) {
+    if (every(40, lastFrame, now)) {
+      strip.clear();
+      for (int led = 1; led < LAST_LED; led++) {
+        int faults = faultsAt(led);
+        strip.setPixelColor(led, faults == 0 ? strip.Color(0, 55, 0)
+                               : faults < 3  ? ledColor(200, 130, 0)
+                                             : ledColor(230, 0, 0));
+      }
+      strip.show();
+    }
+    if (now - phaseStart >= 15000) goScreen(TOOLS_MENU);
+  }
 
   void enter() {
-    st = INTRO; t0 = millis(); holdT0v = 0; passN = 0; fwd = true;
-    rs0 = rollSamples; rb0 = rollBad; score = 100.0f;
-    memset(visits, 0, sizeof visits); memset(drops, 0, sizeof drops); memset(stut, 0, sizeof stut);
+    setPhase(INTRO, millis());
+    passes = 0;
+    toRight = true;
+    rollingBefore = contact.rolling;
+    badBefore = contact.bad;
+    memset(gaps, 0, sizeof gaps);
+    memset(jumps, 0, sizeof jumps);
     showMessage("RAIL CHECK", "follow the green pacer");
   }
 
   void tick(uint32_t now) {
-
-    switch (st) {
-    case INTRO:
-      if (now - t0 >= 2600) {
-        st = ALIGN; holdT0v = 0;
-        showMessage("ALIGN", fwd ? "ball to the LEFT end" : "ball to the RIGHT end");
-      }
-      break;
-
-    case ALIGN:
-      if (now - lastFrame >= 25) {
-        lastFrame = now;
-        strip.clear();
-        float blink = 0.5f + 0.5f * sinf(now * 0.012f);
-        strip.setPixelColor((int)startP(), strip.gamma32(strip.Color(0, (uint8_t)(200 * blink), 0)));
-        ballGlow(0xFFFFFF, 2.0f);
-        strip.show();
-      }
-      if (ballStableNear(startP(), 3.0f, 800, now, holdT0v)) { st = COUNT; t0 = now; cue(CUE_READY, 523, 120); }
-      break;
-
-    case COUNT:
-      if (now - t0 >= 1200) {
-        st = PASS; pacer = startP(); t0 = now; lastSamp = lastMove = now;
-        lastP = present ? rawPos : pacer; wasPresent = present; lastGaps = gapEvents;
-        cue(CUE_GO, 1046, 150);
-      }
-      break;
-
-    case PASS: {
-      // pacer advances only while the user keeps up (pace guidance, not a test of speed)
-      float lag = present ? (fwd ? pacer - ballPos : ballPos - pacer) : 99.0f;
-      if (lag < 5.0f) pacer += (fwd ? 1.0f : -1.0f) * SPEED * (now - lastMove) / 1000.0f;
-      lastMove = now;
-      bool done = fwd ? (pacer >= endP()) : (pacer <= endP());
-
-      if (now - lastSamp >= 50) {                        // data collection @ 20Hz
-        lastSamp = now;
-        if (present) {
-          int b = binOf(rawPos);
-          if (visits[b] < 60000) visits[b]++;
-          // v7.5.1: presence now rides through short gaps, so count the gaps themselves -
-          // 6 ms or longer, the size the August tests tied to track defects
-          if (gapEvents != lastGaps && drops[b] < 250) drops[b]++;
-          if (fabsf(rawPos - lastP) > 2.0f && stut[b] < 250) stut[b]++;           // position jump glitch
-          lastP = rawPos;
-        }
-        lastGaps = gapEvents;
-        wasPresent = present;
-      }
-
-      if (now - lastFrame >= 12) {
-        lastFrame = now;
-        strip.clear();
-        glowAt(pacer, 0x00C832, 2.0f);                   // the green pacer
-        ballGlow(0xFFFFFF, 1.8f);
-        strip.show();
-      }
-      if (now - lastOled >= 600) {
-        lastOled = now;
-        char b[40]; snprintf(b, sizeof b, "pass %d of %d: nice and steady", passN + 1, PASSES);
-        showMessage("FOLLOW THE PACER", b);
-      }
-
-      if (done) {
-        passN++; fwd = !fwd;
-        if (passN >= PASSES) {                           // analyze
-          worstBin = -1; worstScore = 0; binsBad = 0;
-          for (int b = 1; b <= NUM_LEDS - 2; b++) {
-            int s = drops[b] * 3 + stut[b];
-            if (s > 0) binsBad++;
-            if (s > worstScore) { worstScore = s; worstBin = b; }
-          }
-          // v8.1.0: the contact score first (dirt on the rails or ball shows up here long
-          // before it shows as a bad spot), then the worst spot, if there is one
-          score = contactScore(rollSamples - rs0, rollBad - rb0);
-          char ttl[24], b[64];
-          snprintf(ttl, sizeof ttl, "CONTACT %d%%", (int)(score + 0.5f));
-          bool good = score >= CONTACT_GOOD;
-          if (score < CONTACT_FAIR)  snprintf(b, sizeof b, "wipe the rails and ball with alcohol");
-          else if (!good)            snprintf(b, sizeof b, "fair: wipe the rails and ball soon");
-          else if (worstScore == 0)  snprintf(b, sizeof b, "rails clean, no bad spots");
-          else                       snprintf(b, sizeof b, "rails clean. look near LED %d", worstBin);
-          showMessage(ttl, b);
-          Serial.printf("\n>> Rail Check: contact score %.1f %%, worst spot %s%d, %d LEDs flagged\n",
-                        score, worstScore ? "near LED " : "none ", worstScore ? worstBin : 0, binsBad);
-          if (good && worstScore == 0) jingleUp(); else jingleDown();
-          st = RESULT; t0 = now;
-        } else {
-          st = ALIGN; holdT0v = 0; cue(CUE_STEP, 880, 100);
-          showMessage("GOOD PASS", fwd ? "now: ball to LEFT end" : "now: ball to RIGHT end");
-        }
-      }
-      break; }
-
-    case RESULT:                                          // defect map on the strip
-      if (now - lastFrame >= 40) {
-        lastFrame = now;
-        strip.clear();
-        for (int b = 1; b <= NUM_LEDS - 2; b++) {
-          int s = drops[b] * 3 + stut[b];
-          strip.setPixelColor(b, s == 0 ? strip.Color(0, 55, 0)
-                              : s < 3  ? strip.gamma32(strip.Color(200, 130, 0))
-                                       : strip.gamma32(strip.Color(230, 0, 0)));
-        }
-        strip.show();
-      }
-      if (now - t0 >= 15000) goScreen(SCR_TOOLS);
-      break;
+    uint32_t ms = now - phaseStart;
+    switch (phase) {
+      case INTRO:
+        if (ms < 2600) break;
+        goToStart(now);
+        showMessage("ALIGN", "ball to the LEFT end");
+        break;
+      case TO_START: tickToStart(now); break;
+      case READY:    if (ms >= 1200) startPass(now); break;
+      case PASS:     tickPass(now); break;
+      case RESULT:   tickResult(now); break;
     }
   }
 }
+
+const Screen RAIL_CHECK = {"Rail Check", railCheck::enter, railCheck::tick};

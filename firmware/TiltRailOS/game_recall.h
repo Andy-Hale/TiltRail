@@ -1,227 +1,296 @@
+// Recall: the device plays a sequence of colors, with a note for each. Repeat it: roll the ball
+// onto each color in turn and let it rest there. Every round adds one, and the first mistake ends
+// the game. The score is the longest sequence you repeated.
+//
+// Rolling across a color on the way to another one is free: only resting counts. To play the
+// color the ball already lies on, roll out of it and back in.
 #pragma once
+#include "game_kit.h"
 
-// ============================================================================
-// APP: RECALL (v9.0.0) - watch the colors, then roll into each one in order
-// ============================================================================
-// A memory game in the family of the classic "repeat the growing sequence" toys, made
-// for a rolling ball. Four colored pads fill the rail. The rig plays a sequence: each
-// pad lights and sounds its own note. Then the player copies it by rolling the ball into
-// each pad in order and letting it settle there. Every round adds one step.
-//   - The sequence is drawn at random for every game, one step at a time, from all four
-//     pads with equal odds. So the same color can come up several times in a row.
-//   - A step counts when the ball ROLLS INTO a pad and settles there. A ball that is
-//     already resting on a pad does not count: to repeat a color, or to play the pad
-//     the ball starts on, roll out of the pad and back in.
-//   - Rolling THROUGH a pad on the way to another one is free: only settling counts.
-//   - Classic rules: the first mistake ends the game. Settling on the wrong pad is a
-//     mistake, and so is taking longer than STEP_MS for one step.
-//   - The score is the longest sequence copied. The best is saved (key "recall").
-// One mistake ends the game, so a sensing error must never look like a mistake:
-//   - a pad counts only well inside it (EDGE_IN LEDs from its inner edges; the dark LED
-//     between two pads belongs to neither), and only after the ball has been there for
-//     SETTLE_MS and nearly still for STILL_MS;
-//   - if the rails have read poorly since power-up, the game says so before it starts.
-// Each pad keeps its place and its note, so the game can be played by place and by ear,
-// without telling the colors apart.
-// Numbers to tune by play-testing are the constants just below.
 namespace recall {
-  const int NPAD = 4, PAD_W = 10, PAD_PITCH = 11;        // 10 lit LEDs, then 1 dark LED: 4 pads fill 43 LEDs
-  const int MAXLEN = 64;
-  const float EDGE_IN   = 1.5f;       // a pad counts this far inside its inner edges, LEDs
-  const float EDGE_OUT  = 0.5f;       // "rolled out": the ball's center this far past the pad's last LED
-  const uint32_t SETTLE_MS = 550;     // in the pad this long...
-  const uint32_t STILL_MS  = 350;     // ...and slower than STILL_LPS for this long
-  const float STILL_LPS = 6.0f;       // LEDs per second (about 42 mm/s)
-  const uint32_t STEP_MS = 9000;      // time allowed for one step
-  const uint32_t SHOW_MS_START = 620, SHOW_MS_MIN = 340, SHOW_MS_STEP = 20;   // how long each pad shows in the playback; shorter as the sequence grows
-  const uint32_t SHOW_GAP_MS = 130;   // dark time between two pads of the playback
-  const uint32_t INTRO_MS = 2600;
-  const uint32_t PAD_RGB[NPAD] = {0x00C8FF, 0xFF6E00, 0xFF00A0, 0x78FF00};   // cyan, orange, magenta, lime
-  enum RS : uint8_t { R_INTRO, R_WIPE, R_WATCH, R_INPUT, R_ROUND, R_FAIL, R_RESULT };
-  RS st;
-  uint8_t seq[MAXLEN]; int len, pos, shown, score, best; bool newBest, slow;
-  uint32_t t0, lastFrame, lastOled, nextAt, stepT0, zoneT0, stillT0, flashUntil;
-  int zone, flashPad, showPad; bool armed; int outOf;     // outOf: the pad the ball must leave before any pad can count
+  const int PADS = 4, PAD_LEDS = 10, PAD_STEP = 11;            // 10 LEDs and a dark one, four times
+  const uint32_t COLORS[PADS] = {0x00C8FF, 0xFF6E00, 0xFF00A0, 0x78FF00};   // cyan, orange, magenta, lime
+  const int NOTES[PADS] = {0, 4, 7, 12};                       // C, E, G and the C above
+  const int LONGEST = 64;
 
-  int padLo(int k) { return k * PAD_PITCH; }
-  int padHi(int k) { return k * PAD_PITCH + PAD_W - 1; }
-  // the pad the ball is well inside, or -1 (an end pad reaches to its end stop)
-  int zoneOf(float p) {
-    for (int k = 0; k < NPAD; k++) {
-      float lo = (k == 0) ? -99.0f : padLo(k) + EDGE_IN - 0.5f;
-      float hi = (k == NPAD - 1) ? 999.0f : padHi(k) - EDGE_IN + 0.5f;
-      if (p >= lo && p <= hi) return k;
+  // One mistake ends the game, so a pad counts only when there is no doubt about it.
+  const float MARGIN = 1.0f;                  // in a pad: 1 LED inside its ends. Out of it: 1 LED past them
+  const uint32_t ON_PAD_MS = 550;             // the ball has to be on the pad this long...
+  const uint32_t STILL_MS = 350;              // ...and nearly still this long
+  const float STILL_SPEED = 6.0f;             // in LEDs per second
+  const uint32_t STEP_LIMIT_MS = 9000;        // the time for one step
+
+  enum Phase : uint8_t { INTRO, DIRTY_RAILS, WATCH, REPEAT, ROUND_DONE, MISTAKE, RESULT };
+  Phase phase;
+  uint32_t phaseStart, lastFrame, lastText;
+
+  uint8_t sequence[LONGEST];
+  int length, step;                           // step: how many of them have been played or repeated
+  int score, bestLength;
+  bool newBest, tooSlow;
+
+  int playing;                                // WATCH: the pad that is lit now, -1 = the dark pause between two
+  uint32_t nextAt;
+  int pad, mustLeave;                         // the pad under the ball; the one it has to leave first. -1 = none
+  uint32_t onPadSince, stillSince, stepStart;
+  int flashPad;
+  uint32_t flashUntil;
+
+  int best() { return bestScore("recall", 0); }
+  void eraseBest() { eraseBestScore("recall"); }
+
+  void setPhase(Phase next, uint32_t now) {
+    phase = next;
+    phaseStart = now;
+    lastText = 0;
+  }
+
+  // ---- the four pads ----
+  LedRange padLeds(int k) { return {k * PAD_STEP, k * PAD_STEP + PAD_LEDS - 1}; }
+
+  int padUnderBall() {                        // the outer pads reach to the end stops
+    for (int k = 0; k < PADS && present; k++) {
+      LedRange leds = padLeds(k);
+      if ((k == 0 || ballPos >= leds.first + MARGIN) && (k == PADS - 1 || ballPos <= leds.last - MARGIN)) return k;
     }
     return -1;
   }
-  // has the ball's center left pad k altogether?
-  bool outside(int k, float p) { return p < padLo(k) - 0.5f - EDGE_OUT || p > padHi(k) + 0.5f + EDGE_OUT; }
-  uint32_t showMs() { int v = (int)SHOW_MS_START - (int)SHOW_MS_STEP * (len - 1); return (uint32_t)(v < (int)SHOW_MS_MIN ? (int)SHOW_MS_MIN : v); }
-
-  void padNote(int k, uint16_t ms) {
-#if !HAS_SPEAKER
-    static const float OFF[NPAD] = {-4.0f, -1.0f, 2.0f, 5.0f};       // semitones round the buzzer's loud spot
-    playNote(MUSIC_CENTER_HZ * powf(2.0f, OFF[k] / 12.0f), ms, 1.0f + MUSIC_TRIM * fabsf(OFF[k]));
-#else
-    static const float HZ[NPAD] = {261.63f, 329.63f, 392.00f, 523.25f};   // C4 E4 G4 C5: low, warm notes for the speaker
-    playNote(HZ[k], ms, 1.0f);
-#endif
+  bool hasLeft(int k) {
+    LedRange leds = padLeds(k);
+    return !present || ballPos < leds.first - MARGIN || ballPos > leds.last + MARGIN;
   }
 
-  // the pads: every pad at `base` (0..1), pad `lit` at full, and the ball's glow
-  void drawPads(uint32_t now, float base, int lit, bool ballToo) {
+  void playPad(int k, uint16_t ms) { playMelodyNote(NOTES[k], 6, ms); }
+
+  // All pads glow at `level` (0 to 1). The pad `lit` and one that flashes are at full brightness.
+  void drawPads(uint32_t now, float level, int lit, bool withBall = true) {
     strip.clear();
-    for (int k = 0; k < NPAD; k++) {
-      uint32_t c;
-      if (k == lit || (k == flashPad && now < flashUntil)) c = strip.gamma32(PAD_RGB[k]);
-      else c = strip.gamma32(dimColor(PAD_RGB[k], base));
-      fillLeds(padLo(k), padHi(k), c);
+    for (int k = 0; k < PADS; k++) {
+      LedRange leds = padLeds(k);
+      bool full = k == lit || (k == flashPad && now < flashUntil);
+      fillLeds(leds.first, leds.last, strip.gamma32(dimColor(COLORS[k], full ? 1 : level)));
     }
-    if (ballToo && present) glowAt(ballPos, 0xFFFFFF, 1.6f);
+    if (withBall) ballGlow(0xFFFFFF, 1.6f);
+    strip.show();
   }
-  void drawStatus(const char* head, const char* line, int dots, int filled) {
+  void flash(int k, uint32_t now, uint32_t ms) {
+    flashPad = k;
+    flashUntil = now + ms;
+  }
+
+  // ---- the display: a headline, a line, and a small square for each step ----
+  void drawText(const char* title, const char* line, int done) {
+    char text[26];
     oled.clearBuffer();
-    oled.setFont(u8g2_font_5x7_tr);
-    char b[26]; snprintf(b, sizeof b, "RECALL   best %d", best); drawCentered(b, 8);
-    drawTitle(head, 30);
-    oled.setFont(u8g2_font_6x10_tr); drawCentered(line, 44);
-    if (dots > 0 && dots <= 20) {                          // one dot per step; done ones are filled
-      int x0 = (128 - (dots * 6 - 2)) / 2;
-      for (int i = 0; i < dots; i++) { if (i < filled) oled.drawBox(x0 + i * 6, 54, 4, 4); else oled.drawFrame(x0 + i * 6, 54, 4, 4); }
-    } else if (dots > 20) { snprintf(b, sizeof b, "%d of %d", filled, dots); drawCentered(b, 60); }
+    snprintf(text, sizeof text, "RECALL   best %d", bestLength);
+    drawCentered(text, 8, FONT_SMALL);
+    drawTitle(title, 30);
+    drawCentered(line, 44, FONT_TEXT);
+    if (length <= 20) {
+      int x = (128 - (length * 6 - 2)) / 2;
+      for (int i = 0; i < length; i++, x += 6) {
+        if (i < done) oled.drawBox(x, 54, 4, 4);
+        else oled.drawFrame(x, 54, 4, 4);
+      }
+    } else {
+      snprintf(text, sizeof text, "%d of %d", done, length);
+      drawCentered(text, 60);
+    }
     oled.sendBuffer();
   }
 
-  void startWatch(uint32_t now) { st = R_WATCH; shown = 0; showPad = -1; nextAt = now + 700; lastOled = 0; flashPad = -1; }
+  // ---- the game ----
+  void startWatch(uint32_t now) {
+    setPhase(WATCH, now);
+    step = 0;
+    playing = flashPad = -1;
+    nextAt = now + 700;
+  }
+
   void newGame(uint32_t now) {
-    len = 1; score = 0; newBest = false; slow = false;
-    seq[0] = (uint8_t)random(0, NPAD);
+    length = 1;
+    score = 0;
+    newBest = false;
+    sequence[0] = random(0, PADS);
     startWatch(now);
   }
-  void enter() {
-    best = bestScore("recall", 0);
-    introCard("RECALL", "watch, then roll into each color in order", PS_SOLO);
-    st = R_INTRO; t0 = millis(); lastFrame = lastOled = 0; flashPad = -1; flashUntil = 0; showPad = -1;
+
+  void tickIntro(uint32_t now) {
+    uint32_t ms = now - phaseStart;
+    if (every(25, lastFrame, now)) drawPads(now, 0.10f, ms / 300 % PADS);
+    if (ms < INTRO_MS) return;
+    // With a poor contact the position wanders, and that could look like a mistake.
+    float contactNow = contactScore(contact.rolling, contact.bad);
+    if (contact.rolling < 5000 || contactNow >= CONTACT_FAIR) {
+      newGame(now);
+      return;
+    }
+    char text[64];
+    snprintf(text, sizeof text, "rail contact %d%%. wipe the rails for a fair game", (int)(contactNow + 0.5f));
+    showMessage("WIPE THE RAILS?", text);
+    cue(CUE_WARN);
+    setPhase(DIRTY_RAILS, now);
   }
-  void fail(uint32_t now, bool tooSlow) {
-    slow = tooSlow; st = R_FAIL; t0 = now; lastOled = 0; flashPad = -1;
-    cue(CUE_ERROR, 170, 300);
+
+  void tickDirtyRails(uint32_t now) {
+    if (every(25, lastFrame, now)) drawPads(now, 0.10f, -1);
+    if (now - phaseStart >= 3000) newGame(now);
+  }
+
+  void startRepeat(uint32_t now) {
+    setPhase(REPEAT, now);
+    step = 0;
+    stepStart = onPadSince = stillSince = now;
+    pad = mustLeave = padUnderBall();
+    cue(CUE_READY);
+  }
+
+  void tickWatch(uint32_t now) {
+    if (now >= nextAt) {
+      if (playing >= 0) {
+        playing = -1;
+        nextAt = now + 130;
+      } else if (step < length) {
+        uint32_t ms = max(620 - 20 * (length - 1), 340);       // longer sequences play faster
+        playing = sequence[step++];
+        playPad(playing, ms);
+        nextAt = now + ms;
+      } else {
+        startRepeat(now);
+        return;
+      }
+    }
+    if (every(16, lastFrame, now)) drawPads(now, 0.05f, playing, false);
+    if (every(400, lastText, now)) {
+      char text[26];
+      snprintf(text, sizeof text, "round %d", length);
+      drawText("WATCH", text, 0);
+    }
+  }
+
+  void mistake(uint32_t now, bool slow) {
+    setPhase(MISTAKE, now);
+    tooSlow = slow;
+    flashPad = -1;
+    cue(CUE_ERROR);
+  }
+
+  void stepDone(uint32_t now) {
+    playPad(pad, 300);
+    flash(pad, now, 240);
+    mustLeave = pad;
+    stepStart = now;
+    lastText = 0;
+    step++;
+    if (step < length) return;
+    score = length;
+    if (score > bestLength) {
+      newBest = true;
+      bestLength = score;
+      saveBestScore("recall", bestLength);
+    }
+    setPhase(ROUND_DONE, now);
+    static const TuneStep CHEER[] = {{0, 350}, {523, 90}, {659, 90}};
+    playTune(CHEER);
+  }
+
+  void tickRepeat(uint32_t now) {
+    int under = padUnderBall();
+    if (under != pad) {
+      pad = under;
+      onPadSince = now;
+    }
+    if (!present || fabsf(ballSpeed) >= STILL_SPEED) stillSince = now;
+    if (mustLeave >= 0 && hasLeft(mustLeave)) mustLeave = -1;
+    bool rests = pad >= 0 && now - onPadSince >= ON_PAD_MS && now - stillSince >= STILL_MS;
+    if (rests && mustLeave < 0) {
+      if (pad != sequence[step]) {
+        mistake(now, false);
+        return;
+      }
+      stepDone(now);
+      if (phase != REPEAT) return;
+    } else if (now - stepStart >= STEP_LIMIT_MS) {
+      mistake(now, true);
+      return;
+    }
+    if (every(16, lastFrame, now)) drawPads(now, 0.22f, -1);
+    if (every(300, lastText, now)) {
+      drawText("YOUR TURN", mustLeave >= 0 && present ? "roll out, then in" : "roll into each color", step);
+    }
+  }
+
+  void showResult(uint32_t now) {
+    setPhase(RESULT, now);
+    flashPad = -1;
+    againPad.begin();
+    char text[30];
+    snprintf(text, sizeof text, "steps in a row   best %d", bestLength);
+    drawResult(newBest ? "NEW BEST!" : "RECALL", score, text);
+    cue(newBest ? CUE_BEST : CUE_OVER);
+  }
+
+  void tickRoundDone(uint32_t now) {
+    if (every(16, lastFrame, now)) drawPads(now, 0.22f, -1);
+    if (every(400, lastText, now)) {
+      char text[26];
+      snprintf(text, sizeof text, "%d in a row", score);
+      drawText("GOOD!", text, length);
+    }
+    if (now - phaseStart < 1100) return;
+    if (length == LONGEST) {
+      showResult(now);
+      return;
+    }
+    sequence[length++] = random(0, PADS);
+    startWatch(now);
+  }
+
+  void tickMistake(uint32_t now) {
+    uint32_t ms = now - phaseStart;
+    int wanted = sequence[step];
+    if (ms >= 500 && flashPad != wanted) {
+      playPad(wanted, 500);
+      flash(wanted, now, 900);
+    }
+    if (every(16, lastFrame, now)) drawPads(now, 0.05f, -1);
+    if (every(400, lastText, now)) drawText(tooSlow ? "TOO SLOW" : "NOT QUITE", "it was this one", step);
+    if (ms >= 1900) showResult(now);
+  }
+
+  void tickResult(uint32_t now) {
+    if (every(25, lastFrame, now)) {
+      strip.clear();
+      bool again = againPad.draw(now);
+      ballGlow(0xFFFFFF, 1.8f);
+      strip.show();
+      if (again) {
+        cue(CUE_STEP);
+        newGame(now);
+        return;
+      }
+    }
+    if (now - phaseStart >= RESULT_MS) goScreen(GAMES_MENU);
+  }
+
+  void enter() {
+    setPhase(INTRO, millis());
+    bestLength = best();
+    flashPad = -1;
+    introCard("RECALL", "watch, then roll into each color in order", ONE_PLAYER);
   }
 
   void tick(uint32_t now) {
-    switch (st) {
-    case R_INTRO: {
-      if (now - lastFrame >= 25) { lastFrame = now; drawPads(now, 0.10f, (int)((now - t0) / 300) % NPAD, true); strip.show(); }
-      if (now - t0 >= INTRO_MS) {
-        // v8.1.0's contact score, since power-up: poor contact makes the reading wander
-        if (rollSamples >= 5000 && contactScore(rollSamples, rollBad) < CONTACT_FAIR) {
-          char b[64]; snprintf(b, sizeof b, "rail contact %d%%. wipe the rails for a fair game", (int)(contactScore(rollSamples, rollBad) + 0.5f));
-          showMessage("WIPE THE RAILS?", b); cue(CUE_WARN, 300, 150);
-          st = R_WIPE; t0 = now;
-        } else newGame(now);
-      }
-      break; }
-
-    case R_WIPE:
-      if (now - lastFrame >= 25) { lastFrame = now; drawPads(now, 0.10f, -1, true); strip.show(); }
-      if (now - t0 >= 3000) newGame(now);
-      break;
-
-    case R_WATCH: {
-      if (now >= nextAt) {
-        if (showPad >= 0) { showPad = -1; nextAt = now + SHOW_GAP_MS; }            // the dark gap after a pad
-        else if (shown < len) {
-          showPad = seq[shown++]; uint32_t d = showMs();
-          padNote(showPad, (uint16_t)d); nextAt = now + d;
-        } else {                                                                    // your turn
-          st = R_INPUT; pos = 0; stepT0 = now; lastOled = 0;
-          zone = present ? zoneOf(ballPos) : -1; zoneT0 = now; stillT0 = now;
-          outOf = -1; armed = true;
-          if (zone >= 0) { outOf = zone; armed = false; }  // a ball resting well inside a pad has to roll out first
-          cue(CUE_READY, 1200, 40);
-          break;
-        }
-      }
-      if (now - lastFrame >= 16) { lastFrame = now; drawPads(now, 0.05f, showPad, false); strip.show(); }
-      if (now - lastOled >= 400) {
-        lastOled = now; char b[26]; snprintf(b, sizeof b, "round %d", len);
-        drawStatus("WATCH", b, len, 0);
-      }
-      break; }
-
-    case R_INPUT: {
-      int z = present ? zoneOf(ballPos) : -1;
-      if (z != zone) { zone = z; zoneT0 = now; }
-      if (!present || fabsf(ballSpeed) >= STILL_LPS) stillT0 = now;
-      if (!armed && (!present || outOf < 0 || outside(outOf, ballPos))) { armed = true; outOf = -1; }
-      bool settled = armed && z >= 0 && now - zoneT0 >= SETTLE_MS && now - stillT0 >= STILL_MS;
-      if (settled) {
-        if (z != seq[pos]) { fail(now, false); break; }
-        padNote(z, 300); flashPad = z; flashUntil = now + 240;
-        armed = false; outOf = z;                          // this pad has to be left before anything counts again
-        pos++; stepT0 = now; lastOled = 0;
-        if (pos >= len) {                                  // the whole sequence copied
-          score = len;
-          if (score > best) { best = score; newBest = true; saveBestScore("recall", best); }
-          st = R_ROUND; t0 = now;
-          break;
-        }
-      } else if (now - stepT0 >= STEP_MS) { fail(now, true); break; }
-      if (now - lastFrame >= 16) { lastFrame = now; drawPads(now, 0.22f, -1, true); strip.show(); }
-      if (now - lastOled >= 300) {
-        lastOled = now;
-        const char* hint = (!armed && outOf >= 0 && pos < len && present) ? "roll out, then in" : "roll into each color";
-        drawStatus("YOUR TURN", hint, len, pos);
-      }
-      break; }
-
-    case R_ROUND: {                                        // a short breath, then one step more
-      uint32_t el = now - t0;
-      if (now - lastFrame >= 16) { lastFrame = now; drawPads(now, 0.22f, -1, true); strip.show(); }
-      if (now - lastOled >= 400) { lastOled = now; char b[26]; snprintf(b, sizeof b, "%d in a row", score); drawStatus("GOOD!", b, len, len); }
-      if (el >= 350 && el < 380 && !tune::busy()) tune::play(SFX_WIN, 2);
-      if (el >= 1100) {
-        if (len >= MAXLEN) { st = R_RESULT; t0 = now; againPlace(); lastOled = 0; jingleHigh(); break; }
-        seq[len++] = (uint8_t)random(0, NPAD);
-        startWatch(now);
-      }
-      break; }
-
-    case R_FAIL: {                                         // show and play the step it should have been
-      uint32_t el = now - t0;
-      int want = seq[pos];
-      if (el >= 500 && flashPad != want) { padNote(want, 500); flashPad = want; flashUntil = now + 900; }
-      if (now - lastFrame >= 16) { lastFrame = now; drawPads(now, 0.05f, -1, true); strip.show(); }
-      if (now - lastOled >= 400) { lastOled = now; drawStatus(slow ? "TOO SLOW" : "NOT QUITE", "it was this one", len, pos); }
-      if (el >= 1900) {
-        st = R_RESULT; t0 = now; againPlace(); lastOled = 0; flashPad = -1;
-        strip.clear(); strip.show();
-        if (newBest) jingleHigh(); else jingleOver();
-      }
-      break; }
-
-    case R_RESULT: {
-      if (now - lastFrame >= 25) {
-        lastFrame = now; strip.clear();
-        bool again = againTick(now, 1500);
-        ballGlow(0xFFFFFF, 1.8f);
-        strip.show();
-        if (again) { cue(CUE_STEP, 880, 80); newGame(now); break; }
-      }
-      if (now - lastOled >= 500) {
-        lastOled = now;
-        oled.clearBuffer();
-        oled.setFont(u8g2_font_6x10_tr);
-        drawCentered(newBest ? "NEW BEST!" : "RECALL", 10);
-        char b[30]; snprintf(b, sizeof b, "%d", score);
-        oled.setFont(u8g2_font_logisoso24_tn); drawCentered(b, 40);
-        oled.setFont(u8g2_font_5x7_tr);
-        snprintf(b, sizeof b, "steps in a row   best %d", best); drawCentered(b, 52);
-        drawCentered("again: roll onto GREEN", 62);
-        oled.sendBuffer();
-      }
-      if (now - t0 >= 60000) goScreen(SCR_GAMES);
-      break; }
+    switch (phase) {
+      case INTRO:       tickIntro(now); break;
+      case DIRTY_RAILS: tickDirtyRails(now); break;
+      case WATCH:       tickWatch(now); break;
+      case REPEAT:      tickRepeat(now); break;
+      case ROUND_DONE:  tickRoundDone(now); break;
+      case MISTAKE:     tickMistake(now); break;
+      case RESULT:      tickResult(now); break;
     }
   }
 }
+
+const Screen RECALL = {"Recall", recall::enter, recall::tick};
