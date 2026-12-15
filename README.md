@@ -65,7 +65,7 @@ A new device asks you to calibrate the rails the first time it starts.
 
 ## Cleaning
 
-Finger oils and dust on the ball or rails make the position readings less accurate. Wipe the ball and rails with isopropyl alcohol now and then. **Settings > Tools > Rail Check** tests the rails and tells you when they need wiping.
+The position readings become less accurate over time, and can be recovered by cleaning the ball and rails with alcohol. It seems likely that a thin film of plastic is forming on the ball by transferring from the rails during gameplay. Wipe the ball and rails with isopropyl alcohol now and then. **Settings > Tools > Rail Check** tests the rails and tells you when they need wiping.
 
 ## How it got here
 
