@@ -37,6 +37,13 @@ namespace simw {
   double vbat = 3.95; bool usb = false, chg = false, chgFault = false;
   bool imuFitted = true; int16_t accel[3] = {0, 0, 16384}; uint8_t imuReg[128];
   bool wifiUp = false; std::string apName, hostName; std::string latestTag;
+  int phones = 0; std::vector<WebPage> webPages; std::map<std::string, std::string> webArgs; std::string webAnswer; bool webUp = false;
+  // the phone asks for a page of WiFi Setup; returns what it is sent ("" = no such page)
+  std::string webRequest(const char* path, std::map<std::string, std::string> args = {}) {
+    webArgs = args; webAnswer = "";
+    for (auto& page : webPages) if (!strcmp(page.path, path)) { page.handler(); break; }
+    return webAnswer;
+  }
   bool netUp = true; int rssi = -58;                   // v9.0.1: does the internet answer, and the WiFi signal in dBm
   // v9.0.0: the pretend GitHub release. `manifest` is the text of manifest.json ("" = the
   // network fails, "404" = nothing published); fwResult is what installing it answers
@@ -158,12 +165,16 @@ namespace simw {
     fwrite("data", 1, 4, f); fwrite(&n, 4, 1, f); fwrite(a.data(), 2, a.size(), f); fclose(f);
   }
 
+  std::function<void()> everyMs;                        // a scenario's own clock: runs even while the firmware waits in a delay()
+  bool longJob = false;                                 // the firmware said "this will take a while" (a download, say)
   void advanceUs(uint64_t n) {
     uint64_t end = us + n;
     for (;;) {
       uint64_t nextMs = (us / 1000 + 1) * 1000;
       if (nextMs > end) break;
       us = nextMs;
+      if (guardPaused) longJob = true;
+      if (everyMs) everyMs();
       worldStepMs();
       elecStepMs();
       if (samplerOn && !inSampler) { inSampler = true; samplerOnce(); inSampler = false; }
@@ -272,9 +283,16 @@ namespace sim {
   }
 
   // ---- running the firmware ----
+  // loop() has to come round quickly: while it waits, the ball, the lights and the game stand still
+  const uint32_t FREEZE_MS = 100;
   void oneLoop() {
     uint64_t t0 = simw::us; auto before = scr;
+    simw::longJob = false;
     loop();
+    if (simw::us - t0 > FREEZE_MS * 1000 && !simw::longJob) {
+      char b[60]; snprintf(b, sizeof b, "%s -> %s: %d ms", scrName((uint8_t)before), scrName((uint8_t)scr), (int)((simw::us - t0) / 1000));
+      simw::note("everything stood still", b);
+    }
     uint64_t d = simw::us - t0; if (d > maxLoopUs) { maxLoopUs = d; maxLoopWhere = std::string(scrName((uint8_t)before)) + " -> " + scrName((uint8_t)scr); }
     loops++;
     if (simw::busLive && batt::iLed > maxAmps) maxAmps = batt::iLed;

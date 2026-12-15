@@ -130,6 +130,7 @@ inline void vTaskDelay(TickType_t t) { delay(t); }
 namespace simw { void taskCreated(const char* name); }
 inline BaseType_t xTaskCreatePinnedToCore(void (*)(void*), const char* name, uint32_t, void*, int, void*, int) { simw::taskCreated(name); return 1; }   // tasks never run by themselves here
 #define RTC_NOINIT_ATTR
+#define RTC_DATA_ATTR
 typedef int esp_err_t;
 #define ESP_OK 0
 typedef enum { ESP_RST_UNKNOWN, ESP_RST_POWERON, ESP_RST_EXT, ESP_RST_SW, ESP_RST_PANIC, ESP_RST_INT_WDT, ESP_RST_TASK_WDT,

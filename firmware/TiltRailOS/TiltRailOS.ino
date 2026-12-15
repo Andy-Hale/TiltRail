@@ -5490,6 +5490,13 @@ namespace imu {
     }
   }
 
+  // Off until the next begin(): about 0.15 mA less in sleep.
+  void powerDown() {
+    if (!addr) return;
+    if (isLsm) { wr(0x10, 0x00); wr(0x11, 0x00); }    // CTRL1_XL, CTRL2_G: accelerometer and gyro off
+    else wr(0x6B, 0x40);                              // PWR_MGMT_1: SLEEP
+  }
+
   // v8.0.0: the three accelerometer axes while awake, about 16,384 counts per g on either
   // part. The charge screen uses it to notice the device being picked up.
   bool readAccel(int16_t a[3]) {
@@ -5517,7 +5524,18 @@ void drawBadges() {
 
 namespace sleepmgr {
   const uint32_t IDLE_MS = 5UL * 60UL * 1000UL;     // 5 minutes without the ball moving
+  const uint32_t BUMP_MS = 30000;                   // woken by a movement and still no ball: perhaps it's in a bag
+  uint32_t idleLimit = IDLE_MS;
+  RTC_DATA_ATTR bool bumpWake = false;              // (kept through sleep) a movement woke it, and no ball was placed since
   uint32_t lastAct = 0; float lastP = -99.0f; bool lastPresent = false;
+
+  // setup() calls this after a movement woke the device. True when it should say hello:
+  // only the first time, or it would chime at every bump of a car ride.
+  bool wokenByMotion() {
+    bool hello = !bumpWake;
+    bumpWake = true; idleLimit = BUMP_MS;
+    return hello;
+  }
 
   void touch(uint32_t now) { lastAct = now; }
 
@@ -5538,11 +5556,13 @@ namespace sleepmgr {
     digitalWrite(SENSE_EN, HIGH);          // rail sensor off (R37 keeps it off in sleep)
     oled.setPowerSave(1);
     WiFi.disconnect(true); WiFi.mode(WIFI_OFF);
-    if (motionWake && imu::addr) {
+    if (motionWake) {
       imu::armWake();
       esp_sleep_enable_ext0_wakeup((gpio_num_t)IMU_INT, 1);
-    }
-    if (digitalRead(PGOOD_PIN) == HIGH)    // USB absent: plugging it in wakes it too
+    } else imu::powerDown();
+    // USB power wakes it. With USB plugged in already that would wake it at once, so a normal
+    // sleep leaves it out. An empty battery never does: USB is then the only way back.
+    if (!motionWake || !usbPresent())
       esp_sleep_enable_ext1_wakeup(1ULL << PGOOD_PIN, ESP_EXT1_WAKEUP_ANY_LOW);
     Serial.println(motionWake ? "Deep sleep - move the device to wake it" : "Deep sleep - plug in USB to wake it");
     Serial.flush(); delay(50);
@@ -5553,9 +5573,10 @@ namespace sleepmgr {
     bool moved = present && (lastP < -50.0f || fabsf(ballP - lastP) > 1.0f);
     if (moved || present != lastPresent || lastAct == 0) { lastAct = now; if (present) lastP = ballP; }
     lastPresent = present;
+    if (present) { idleLimit = IDLE_MS; bumpWake = false; }
     if (sleepRequest) { sleepRequest = false; sleepNow("tilt or lift to wake", true); }
     // v8.0.0 (tally #1): idle on USB power shows the charge screen instead of sleeping
-    if (scr != SCR_WIFI && scr != SCR_UPDATE && scr != SCR_CHARGE && now - lastAct >= IDLE_MS) {
+    if (scr != SCR_WIFI && scr != SCR_UPDATE && scr != SCR_CHARGE && now - lastAct >= idleLimit) {
       if (usbPresent()) goScreen(SCR_CHARGE);
       else if (imu::addr) sleepNow("idle - tilt to wake", true);
     }
@@ -5886,10 +5907,13 @@ void guardTask(void*) {
   uint32_t lastRing = ringN, ringT0 = millis();
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(250));
-    uint32_t beat = loopBeatMs;                 // read before now: the loop runs on the other core
+    // The loop runs on the other core, so the order matters: guardPause(false) sets the
+    // heartbeat first and then ends the pause. Read them the other way round.
+    bool paused = guardPaused;
+    uint32_t beat = loopBeatMs;
     uint32_t now = millis(), rn = ringN;
     if (rn != lastRing) { lastRing = rn; ringT0 = now; }
-    if (guardPaused || apMode) { ringT0 = now; continue; }
+    if (paused || apMode) { ringT0 = now; continue; }
     uint8_t kind = 0;                           // signed differences: a beat newer than now is fine
     if ((int32_t)(now - beat) > (int32_t)GUARD_LOOP_MS) kind = 1;          // the main loop stopped
     else if ((int32_t)(now - ringT0) > (int32_t)GUARD_SAMPLER_MS) kind = 2;  // the sampler stopped
@@ -6044,7 +6068,8 @@ void setup() {
   audioBegin();                       // I2S runs from here on; the amp stays muted until the bus is up
                                       // (DEVICE_G2: sets up the buzzer's PWM instead; the amp stays off)
   power::busOnNow();
-  if (wake != ESP_SLEEP_WAKEUP_EXT1) cue(CUE_WAKE);   // v9.0.0: a speaker build says hello (woken by the charger: quiet)
+  bool hello = wake == ESP_SLEEP_WAKEUP_EXT0 ? sleepmgr::wokenByMotion() : wake != ESP_SLEEP_WAKEUP_EXT1;
+  if (hello) cue(CUE_WAKE);           // a speaker build says hello (woken by the charger: quiet)
   wifiTryConnect();
   delay(900);
   // v8.0.0: which rails are fitted? This picks their calibration, or asks for one.
@@ -6078,9 +6103,9 @@ void loop() {
     crumb = CR_SLEEP;   sleepmgr::service(now);
     crumb = CR_SOUND;   buzzService(now);
     {                                              // v9.0.0: a new firmware is confirmed once it has run a while
-      if (!trialDone && now - bootMs >= UPDATE_TRIAL_MS) {
+      if (!trialDone && now - bootMs >= UPDATE_TRIAL_MS && strip.isOk() && ringN > 1000) {
         trialDone = true;
-        if (fw::fwOnTrial() && strip.isOk() && ringN > 1000) { fw::fwConfirm(); Serial.println("update: this firmware is confirmed"); }
+        if (fw::fwOnTrial()) { fw::fwConfirm(); Serial.println("update: this firmware is confirmed"); }
       } }
     crumb = CR_NET;
     if (otaReady) ArduinoOTA.handle();
