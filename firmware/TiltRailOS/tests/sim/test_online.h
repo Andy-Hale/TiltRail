@@ -39,6 +39,10 @@ SCENARIO(wifi_setup) {
   lift();
   run(30000);
   check(isOpen(WIFI_SETUP) && drew("phone connected"), "with a phone connected, WiFi Setup waits for it");
+  world::phoneMs = 5000;
+  run(20000);
+  world::phoneMs = 0;
+  check(isOpen(WIFI_SETUP), "also if every request of the phone takes 5 seconds");
   world::webRequest("/save", {{"s", ""}, {"p", ""}});
   run(2000);
   check(world::webAnswer.find("<form") != std::string::npos && !strcmp(settings.wifiName, "old network"),
@@ -551,6 +555,18 @@ SCENARIO(score_sync) {
   goScreen(MAIN_MENU);
   run(2000);
   check(world::posts == 8, "off: nothing is sent");
+
+  // ---- sending takes 5 seconds, and the ball was lifted after the game
+  scoreSync::on = true;
+  scoreSync::quietUntil = millis();
+  world::postMs = 5000;
+  lift();
+  run(1000);
+  goScreen(MAIN_MENU);
+  check(runUntil([] { return isOpen(SCORE_SYNC) && scoreSync::phase == scoreSync::DONE; }, 9000) && world::posts == 9,
+        "the score is sent with the ball off");
+  run(3000);
+  check(isOpen(SCORE_SYNC), "and there is time to read the answer");
 }
 
 int wantGame = 0;

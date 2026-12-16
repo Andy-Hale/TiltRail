@@ -4,7 +4,7 @@
 #include "game_kit.h"
 
 namespace summitPutt {
-  const int HOLES = 9, PAR = 18;
+  const int HOLES = 9, PAR = 2 * HOLES;
   const uint32_t HOLED_MS = 1200;             // how long the ball has to stay on the green
   const float LEAVE_LEDS = 0.8f;              // it has left the green when it is this far past the edge
 

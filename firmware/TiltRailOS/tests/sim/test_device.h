@@ -54,9 +54,9 @@ SCENARIO(console) {
         "y plays the music scale and returns");
   check(send("U").find("update key self-test: PASS") != std::string::npos, "U runs the update key self-test");
   send("m3.90");
-  check(std::fabs(settings.batteryDivider * battery::pinVolts - 3.90f) < 0.02f, "m sets the VBAT calibration");
+  check(std::fabs(settings.batteryDivider * battery::pinVolts - 3.90f) < 0.02f, "m trims the battery level");
   send("k85");
-  check(std::fabs(settings.packMilliohms - 85) < 0.5f, "k sets the pack resistance");
+  check(std::fabs(settings.packMilliohms - 85) < 0.5f, "k sets the battery's resistance");
   send("X");
   check(rails::savedPairs() == 0, "X erases every saved calibration");
   check(runUntil([] { return isOpen(CALIBRATE) && calibrate::required; }, 3000), "and Calibrate is then required");

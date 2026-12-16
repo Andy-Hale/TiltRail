@@ -152,8 +152,8 @@ bool isSigned(const uint8_t hash[32], const Signature& signature) {
   return ok;
 }
 
-// For the serial console's U command. A text that was signed with the private key has to pass,
-// and has to fail after a change.
+// For the serial console's U command. A text that was signed with TiltRail's private key has to
+// pass, and has to fail after a change.
 bool updateKeyWorks() {
   const char* TEXT = "TiltRail update key self-test";
   Signature signature;

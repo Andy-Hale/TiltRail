@@ -20,11 +20,10 @@ namespace lumenChase {
   int score, bestScoreNow;
   bool newBest, flash;
   int shownSeconds;                           // the time on the display, -1 = not drawn yet
-  float zone;                                 // its middle
-  int width;
+  int zoneStart, width;                       // the zone's first LED, and how many it has
   uint32_t holdSince, lastInZone;             // holdSince 0: the ball isn't in the zone
 
-  // The best score is kept under the name the game had first.
+  // Devices in use have their best score under these two names. A new game uses bestScore() for it.
   int best() {
     prefs.begin("lumen", true);
     int value = prefs.getInt("high", 0);
@@ -72,21 +71,16 @@ namespace lumenChase {
   }
 
   // ---- the zone ----
-  void keepZoneOnStrip() { zone = constrain(zone, width / 2.0f, LAST_LED - width / 2.0f); }
+  float zoneMiddle() { return zoneStart + (width - 1) / 2.0f; }
+  bool inZone() { return present && fabsf(ballPos - zoneMiddle()) <= width / 2.0f + 0.25f; }
 
   void newZone() {
     for (int tries = 0; tries < 40; tries++) {
-      float place = random(0, NUM_LEDS);
-      if (place - width / 2.0f < 0 || place + width / 2.0f > LAST_LED) continue;
-      if (present && fabsf(place - ballPos) < MIN_JUMP) continue;
-      zone = place;
-      break;
+      zoneStart = random(0, NUM_LEDS - width + 1);
+      if (!present || fabsf(zoneMiddle() - ballPos) >= MIN_JUMP) break;
     }
-    keepZoneOnStrip();
     holdSince = 0;
   }
-
-  bool inZone() { return present && fabsf(ballPos - zone) <= width / 2.0f + 0.25f; }
 
   void drawZone(uint32_t now, bool hurry) {
     strip.clear();
@@ -94,13 +88,11 @@ namespace lumenChase {
     uint32_t color = ledColor((uint8_t)(255 * pulse), (uint8_t)((hurry ? 60 : 160) * pulse), 0);
     uint32_t green = ledColor(0, 200, 30);
     float held = holdSince ? min((float)(now - holdSince) / HOLD_MS, 1.0f) : 0;
-    int first = (int)ceilf(zone - width / 2.0f), last = (int)floorf(zone + width / 2.0f);
-    float toMiddle = (last - first) / 2.0f + 1;
-    for (int i = first; i <= last; i++) {
+    for (int i = 0; i < width; i++) {
       // While the ball is held, the zone turns green from its ends to its middle.
-      float fromEnd = min(i - first, last - i) + 1;
+      float fromEnd = min(i, width - 1 - i) + 1, toMiddle = (width + 1) / 2.0f;
       bool done = holdSince && held >= fromEnd / toMiddle * 0.999f;
-      strip.setPixelColor(i, done ? green : color);
+      strip.setPixelColor(zoneStart + i, done ? green : color);
     }
     ballGlow(0xFFFFFF, 2.0f);
     strip.show();
@@ -174,7 +166,6 @@ namespace lumenChase {
     if (played >= GAME_MS) { finish(now); return; }
     int seconds = (GAME_MS - played) / 1000;
     width = WIDEST - played * (WIDEST - NARROWEST + 1) / GAME_MS;
-    keepZoneOnStrip();
 
     bool point = false;
     if (inZone()) {
@@ -185,7 +176,7 @@ namespace lumenChase {
       holdSince = 0;
     }
     if (point) {
-      int points = 8 - width;
+      int points = WIDEST + 1 - width;
       score += points;
       pointSound(points);
       newZone();

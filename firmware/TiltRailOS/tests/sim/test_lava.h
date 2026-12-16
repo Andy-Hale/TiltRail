@@ -124,7 +124,7 @@ struct LavaHands {
   Skill k;
   uint32_t shSeen = 0, erSeen = 0;
   double shDelay = 0, erDelay = 0, aim = 0, erAim = 0;
-  double quickDraw() {
+  double reactionMs() {
     double r = k.react * std::exp(world::nrand(0.30));
     if (world::frand() < k.lapseP) r += 0.8 + world::frand() * 1.2;
     return r * 1000;
@@ -135,12 +135,12 @@ struct LavaHands {
     uint32_t now = millis();
     if (shift == SHIFT_WARNING && shSeen != shiftStart) {
       shSeen = shiftStart;
-      shDelay = quickDraw();
+      shDelay = reactionMs();
       aim = (world::frand() * 2 - 1) * k.aimErr;
     }
     if (eruption == BUBBLING && erSeen != eruptionStart) {
       erSeen = eruptionStart;
-      erDelay = quickDraw();
+      erDelay = reactionMs();
       erAim = (world::frand() * 2 - 1) * k.aimErr;
     }
     double target = ground.middle();

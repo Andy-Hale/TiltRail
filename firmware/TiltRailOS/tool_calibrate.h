@@ -114,7 +114,7 @@ namespace calibrate {
     fresh.touchMv = rails::touchLimit(lowMv);
     calibration = fresh;                      // in use from now on, but not saved yet
     if (lowMv > 0) {
-      Serial.printf("\n>> rail A is about %.0f ohm if R8/R9 are the factory 1.47k/480 (README jumper table)\n",
+      Serial.printf("\n>> the powered rail has about %.0f ohm, if R8/R9 are the factory 1.47k/480 (README jumper table)\n",
                     480.0f * (topMv - lowMv) / lowMv);
     }
     char text[64] = "";

@@ -82,6 +82,12 @@ namespace rails {
     prefs.putChar("act", (int8_t)active);
     prefs.end();
   }
+  void saveAll() {
+    for (int i = 0; i < SLOTS; i++) if (slot[i].topMv) saveSlot(i);
+    prefs.begin("rails", false);
+    prefs.putUInt("boots", starts);
+    prefs.end();
+  }
   void eraseAll() {
     prefs.begin("rails", false);
     prefs.clear();
@@ -160,7 +166,7 @@ namespace rails {
       } else {
         state = READY;
         Slot& s = slot[active];
-        bool save = s.lastUsed != starts && starts % 8 == 0;      // not at every start: flash memory wears out
+        bool save = s.lastUsed != starts && starts % 8 == 0;      // not every time: that wears the flash memory
         s.lastUsed = starts;
         if (trusted) {                                            // follow slow changes: warmth, wear
           uint16_t average = (s.topMv * 3UL + top + 2) / 4;

@@ -27,7 +27,7 @@ namespace scoreSync {
     int lowest, highest;                      // scores outside of these are refused
     bool lowerIsBetter;
     bool isTime;                              // in tenths of a second
-    int rules = 1;                            // goes up when the game changes so much that old scores don't compare
+    int rules = 1;                            // goes up, here and on the server, when old scores don't compare any more
   };
   const Board BOARDS[] = {
     {"chase",  "LUMEN CHASE", lumenChase::best, 1, 99999, false, false},
@@ -217,6 +217,7 @@ namespace scoreSync {
   void done(const char* title, const char* text) {
     phase = DONE;
     phaseStart = millis();
+    ballMayBeOffUntil = phaseStart + 4000;    // sending takes a while, and the ball may have been off since then
     showMessage(title, text);
   }
   void backToMenu() {

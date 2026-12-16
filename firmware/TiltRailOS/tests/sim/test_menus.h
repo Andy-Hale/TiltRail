@@ -97,13 +97,15 @@ SCENARIO(menus) {
   check(pick(4, N_GAMES, [] { return gamesMenu::list.page == 1; }), "More Games");
   run(1300);
   snap("more games");
-  check(isOpen(GAMES_MENU) && drew("MORE GAMES"), "the second page");
-  check(pick(4, N_GAMES2, [] { return gamesMenu::list.page == 0; }) && isOpen(GAMES_MENU),
+  check(isOpen(GAMES_MENU) && gamesMenu::list.page == 1, "the second page");
+  int items = itemsOnPage(gamesMenu::list);
+  check(pick(items - 1, items, [] { return gamesMenu::list.page == 0; }) && isOpen(GAMES_MENU),
         "< Back goes to the first page");
+  check(drew("MORE GAMES"), "the second page has its own title");
   run(1300);
   check(pick(4, N_GAMES, [] { return gamesMenu::list.page == 1; }), "More Games again");
   run(1300);
-  check(pick(3, N_GAMES2, [] { return isOpen(RAINBOW_PLAY); }), "Rainbow Play opens from More Games");
+  check(pick(3, items, [] { return isOpen(RAINBOW_PLAY); }), "Rainbow Play opens from More Games");
   lift();
   check(runUntil([] { return isOpen(MAIN_MENU); }, 6000), "lifting the ball: the main menu");
   place(21);
@@ -129,7 +131,8 @@ SCENARIO(menus) {
   run(1300);
   check(pick(4, 6, [] { return resetScoresMenu::list.page == 1; }), "More");
   run(1300);
-  check(pick(3, 4, [] { return resetScoresMenu::list.page == 0; }), "< Back to the first page");
+  items = itemsOnPage(resetScoresMenu::list);
+  check(pick(items - 1, items, [] { return resetScoresMenu::list.page == 0; }), "< Back to the first page");
   run(1300);
   check(pick(2, 6, [] { return isOpen(CONFIRM); }) && !strcmp(confirm::subject, "Recall"), "Recall asks about Recall");
   check(runUntil([] { return isOpen(TOOLS_MENU); }, 20000), "not answered: back to Tools");
@@ -139,7 +142,7 @@ SCENARIO(menus) {
   run(1300);
   check(pick(4, 6, [] { return resetScoresMenu::list.page == 1; }), "More");
   run(1300);
-  check(pick(1, 4, [] { return isOpen(CONFIRM); }) && !strcmp(confirm::subject, "Tracer"),
+  check(pick(1, items, [] { return isOpen(CONFIRM); }) && !strcmp(confirm::subject, "Tracer"),
         "Tracer (second page) asks about Tracer");
   check(runUntil([] { return isOpen(TOOLS_MENU); }, 20000), "back to Tools");
   run(1300);
@@ -147,7 +150,7 @@ SCENARIO(menus) {
   run(1300);
   check(pick(4, 6, [] { return resetScoresMenu::list.page == 1; }), "More");
   run(1300);
-  check(pick(2, 4, [] { return isOpen(CONFIRM); }) && !strcmp(confirm::subject, "All games"),
+  check(pick(items - 2, items, [] { return isOpen(CONFIRM); }) && !strcmp(confirm::subject, "All games"),
         "All games asks about all games");
   check(runUntil([] { return isOpen(TOOLS_MENU); }, 20000), "back to Tools");
   // Music: the songs in two pages
@@ -161,11 +164,12 @@ SCENARIO(menus) {
   check(pick(4, 6, [] { return music::songList.page == 1; }), "More Songs");
   run(1300);
   snap("more songs");
-  check(pick(2, 3, [] { return music::songList.page == 0; }), "< Back to the first page");
+  items = itemsOnPage(music::songList);
+  check(pick(items - 1, items, [] { return music::songList.page == 0; }), "< Back to the first page");
   run(1300);
   check(pick(4, 6, [] { return music::songList.page == 1; }), "More Songs");
   run(1300);
-  check(pick(1, 3, [] { return music::phase == music::INTRO; }) && music::songNumber == 5,
+  check(pick(1, items, [] { return music::phase == music::INTRO; }) && music::songNumber == 5,
         "Jingle Bells is the sixth song");
 }
 
@@ -175,8 +179,8 @@ SCENARIO(menu_agree) {
   check(pick(0, 4, [] { return isOpen(GAMES_MENU); }), "Games");
   int bad = 0, n = 0;
   double worst = 0;
-  for (int wifiPassword = 0; wifiPassword < 2; wifiPassword++)
-    for (double x = (wifiPassword ? 41.5 : 0.5); x >= 0.4 && x <= 41.6; x += (wifiPassword ? -0.7 : 0.7)) {
+  for (bool fromRight : {false, true})
+    for (double x = (fromRight ? 41.5 : 0.5); x >= 0.4 && x <= 41.6; x += (fromRight ? -0.7 : 0.7)) {
       place(x);
       restartList();
       run(700);

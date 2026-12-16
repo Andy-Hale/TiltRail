@@ -13,6 +13,7 @@
 //   WELCOME      out of the parcel: USB power, then the ball
 #pragma once
 #include <WiFi.h>
+#include <nvs_flash.h>
 #include "auto_sleep.h"
 #include "confirm.h"
 #include "ship_lights.h"
@@ -75,17 +76,17 @@ namespace shipMode {
     else goScreen(SHIP_DRAIN);
   }
 
-  // The calibration of the rails and the battery stays: it belongs to the device, not to a person.
+  // Erases everything that is saved, and writes back what belongs to the device and not to a person:
+  // the calibration of the rails and the battery. (Deleting the values one by one isn't enough. They
+  // could still be read from the chip, and one of them is the WiFi password.)
   void erasePersonalData() {
     JobNote note(JOB_SAVING);
-    for (const char* name : {"scores", "lumen", "sync"}) {     // the best scores, and Score Sync with its key
-      prefs.begin(name, false);
-      prefs.clear();
-      prefs.end();
-    }
+    WiFi.mode(WIFI_OFF);                      // (it has a copy of the password in the same memory)
+    nvs_flash_erase();
+    nvs_flash_init();
+    save(ASLEEP);                             // first, in case the power is cut now
     resetSettings();
-    WiFi.STA.begin();                         // the ESP32 keeps its own copy of the WiFi password,
-    WiFi.eraseAP();                           // and can only erase it while the WiFi is on
+    rails::saveAll();
   }
 
   // "2 h 10" or "55 min", rounded up to 5 minutes. A percent takes about 3 minutes, and the rest 10.
@@ -291,7 +292,6 @@ namespace shipDrain {
     if (every(500, lastText, now)) showMessage("READY TO SHIP", "");
     if (share < 1) return;
     erasePersonalData();
-    save(ASLEEP);
     showMessage("SHIP MODE", "Only USB wakes it.");
     soundPlayed = false;
     setPhase(GOODBYE, millis());

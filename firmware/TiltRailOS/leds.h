@@ -201,9 +201,8 @@ void fillLeds(int from, int to, uint32_t color) {
 
 // A soft light at any place, also between two LEDs. `reach`: how many LEDs it spreads to each side.
 void glowAt(float place, uint32_t color, float reach) {
-  int near = (int)floorf(place);
-  for (int i = near - 2; i <= near + 3; i++) {
-    float share = 1.0f - fabsf((float)i - place) / reach;
+  for (int i = (int)ceilf(place - reach); i <= place + reach; i++) {
+    float share = 1.0f - fabsf(i - place) / reach;
     if (share > 0) strip.setPixelColor(i, strip.gamma32(dimColor(color, share)));
   }
 }

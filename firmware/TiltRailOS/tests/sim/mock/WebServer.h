@@ -10,6 +10,7 @@ namespace world {
   extern std::map<std::string, std::string> webArgs;
   extern std::string webAnswer;
   extern bool webUp;
+  extern uint32_t phoneMs;
 }
 
 struct WebServer {
@@ -18,7 +19,7 @@ struct WebServer {
   void on(const char* path, int, std::function<void()> handler) { on(path, handler); }
   void begin() { world::webUp = true; }
   void stop() { world::webUp = false; }
-  void handleClient() {}
+  void handleClient() { world::advanceUs(world::phoneMs * 1000); }
   String arg(const char* name) { return world::webArgs[name]; }
   void send(int, const char*, const String& text) { world::webAnswer = text.c_str(); }
 };

@@ -181,7 +181,9 @@ SCENARIO(ship_mode) {
     std::stringstream lines(*t);
     std::string l;
     while (std::getline(lines, l))
-      if (l.rfind("rails/", 0) == 0) (t == &before ? railsBefore : railsAfter) += l + "\n";
+      if (l.rfind("rails/", 0) == 0 && l.rfind("rails/st", 0) != 0) {     // (st: when a pair was last used)
+        (t == &before ? railsBefore : railsAfter) += l + "\n";
+      }
   }
   check(railsBefore == railsAfter && !railsAfter.empty(), "and so does the calibration of the rails");
 }

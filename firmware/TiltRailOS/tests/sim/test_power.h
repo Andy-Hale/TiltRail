@@ -74,9 +74,21 @@ SCENARIO(charge_screen) {
   }
   check(!s1, "and does not sleep at once");
   // plugged in again, left alone until rest, then unplugged: the normal sleep
+  run(6000);
+  static int opened;
+  static const Screen* before;
+  opened = 0;
+  before = screen;
+  perLoop = [] {
+    if (screen != before && isOpen(CHARGE_SCREEN)) opened++;
+    before = screen;
+  };
   world::usb = true;
   world::chg = true;
   check(runUntil([] { return isOpen(CHARGE_SCREEN); }, 5000), "plugged in again: charge screen again");
+  run(3000);
+  perLoop = nullptr;
+  check(isOpen(CHARGE_SCREEN) && opened == 1, "it opens once, and stays");
   check(runUntil([] { return !chargeScreen::bright; }, 4 * 60 * 1000), "rest again");
   world::usb = false;
   world::chg = false;

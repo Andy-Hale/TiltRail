@@ -105,7 +105,9 @@ namespace tracer {
 
   void tickHandOver(uint32_t now) {
     if (every(25, lastFrame, now)) drawStart(0.5f + 0.5f * sinf(now * 0.010f));
-    if (!hold.at(ghostAt(0), 2.5f, 800, now) && now - phaseStart < 25000) return;
+    uint32_t waited = now - phaseStart;
+    if (waited < 3000) hold.reset();          // a ball that lies there already is still the leader's
+    if (!hold.at(ghostAt(0), 2.5f, 800, now) && waited < 25000) return;
     setPhase(FOLLOWER_READY, now);
     ballMayBeOffUntil = 0;
     showMessage("FOLLOW THE GHOST", "starting in 3 s");

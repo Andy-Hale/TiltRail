@@ -224,7 +224,8 @@ bool soundOn() {
   return true;
 }
 
-// The games' pitches were chosen for the G2's buzzer. A speaker sounds better an octave lower.
+// The games' pitches were chosen for the G2's buzzer. A speaker sounds better an octave lower, so a
+// beep from 400 Hz up is halved. A lower one, and a tone without an end, keep their pitch.
 const float SPEAKER_PITCH = 0.5f;
 
 void beep(float pitch, uint16_t ms) {

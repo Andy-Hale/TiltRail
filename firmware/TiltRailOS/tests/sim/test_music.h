@@ -17,7 +17,7 @@ bool openMusic(int mode, int song) {
   if (song < 4) return pick(song, 6, [] { return music::phase == music::INTRO; });
   if (!pick(4, 6, [] { return music::songList.page == 1; })) return false;  // More Songs
   run(1300);
-  return pick(song - 4, 3, [] { return music::phase == music::INTRO; });
+  return pick(song - 4, itemsOnPage(music::songList), [] { return music::phase == music::INTRO; });
 }
 
 SCENARIO(music_along) {
@@ -168,6 +168,11 @@ SCENARIO(music_rhythm) {
   check(runUntil([] { return music::phase == music::IN_TIME; }, 12000), "again, one speed up");
   level();
   check(runUntil([] { return music::phase == music::RESULT; }, 120000), "the song plays through with nobody playing");
+  check(music::level == 1, "the speed stays");
+  check(runUntil([] { return music::phase == music::CHOOSE_SONG; }, 40000), "left alone, it goes back to the songs");
+  run(1300);
+  check(pick(1, 6, [] { return music::phase == music::INTRO; }) && music::level == 0,
+        "another song starts at the slowest speed again");
 }
 
 // Plays every sound of a speaker device into a WAV file in the output folder, and checks the mix.

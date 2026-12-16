@@ -135,7 +135,13 @@ bool pick(int item, int count, const std::function<bool()>& opened, uint32_t lim
 const int SET_IN_MAIN = 2;
 enum { SET_BRIGHT, SET_VOLUME, SET_ONLINE, SET_DEVICE, SET_TOOLS, SET_BACK, SET_N };
 enum { ONL_WIFI, ONL_STATUS, ONL_UPDATE, ONL_SYNC };
-const int N_GAMES = 6, N_GAMES2 = 5;                     // the items on the two pages of the Games menu
+const int N_GAMES = 6;                                   // the items on the first page of the Games menu
+
+int itemsOnPage(const LongList& list) {                  // with "More" and "< Back"
+  int items = list.isLastPage() ? 1 : 2;
+  for (int place = 0; list.itemAt(place) >= 0; place++) items++;
+  return items;
+}
 
 bool openOnline(int item, const std::function<bool()>& opened) {       // from Settings or from Online
   if (isOpen(SETTINGS_MENU) && !pick(SET_ONLINE, SET_N, [] { return isOpen(ONLINE_MENU); })) return false;
@@ -145,10 +151,13 @@ bool openGame(const Screen& game) {
   int number = 0;
   while (number < GAME_COUNT && &GAMES[number].screen != &game) number++;
   if (!pick(0, 4, [] { return isOpen(GAMES_MENU); })) return false;
-  if (number < 4) return pick(number, N_GAMES, [&] { return isOpen(game); });
-  if (!pick(4, N_GAMES, [] { return gamesMenu::list.page == 1; })) return false;
-  run(1300);
-  return pick(number - 4, N_GAMES2, [&] { return isOpen(game); });
+  const LongList& list = gamesMenu::list;
+  while (number >= 4 * (list.page + 1) && !list.isLastPage()) {
+    int page = list.page;
+    if (!pick(4, 6, [&] { return list.page == page + 1; })) return false;       // More Games
+    run(1300);
+  }
+  return pick(number - 4 * list.page, itemsOnPage(list), [&] { return isOpen(game); });
 }
 // For perLoop: answers "are you sure?" as somebody who can read.
 void confirmReader() {

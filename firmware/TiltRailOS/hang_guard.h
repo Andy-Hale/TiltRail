@@ -36,6 +36,7 @@ struct JobNote {
 
 // ---- the watch itself ----
 const int32_t LOOP_LIMIT_MS = 8000, SAMPLER_LIMIT_MS = 3000;
+const int32_t PAUSED_LIMIT_MS = 2 * 60 * 1000;    // for the loop while the guard is paused: a server can be slow
 volatile uint32_t loopBeatMs = 0;                 // when the main loop last came round
 volatile uint32_t samplerBeatMs = 0;              // when the ball sampler last took a sample
 volatile bool guardPaused = false;
@@ -61,10 +62,9 @@ void guardTask(void*) {
     bool paused = guardPaused;                    // read before the beats: resumeGuard() writes them first
     uint32_t loopBeat = loopBeatMs, samplerBeat = samplerBeatMs;
     uint32_t now = millis();
-    if (paused) continue;
     // (signed, because the other core can write a beat a moment newer than `now`)
-    bool loopStopped = (int32_t)(now - loopBeat) > LOOP_LIMIT_MS;
-    bool samplerStopped = (int32_t)(now - samplerBeat) > SAMPLER_LIMIT_MS;
+    bool loopStopped = (int32_t)(now - loopBeat) > (paused ? PAUSED_LIMIT_MS : LOOP_LIMIT_MS);
+    bool samplerStopped = (int32_t)(now - samplerBeat) > SAMPLER_LIMIT_MS && !paused;
     if (!loopStopped && !samplerStopped) continue;
 
     samplerFroze = !loopStopped;

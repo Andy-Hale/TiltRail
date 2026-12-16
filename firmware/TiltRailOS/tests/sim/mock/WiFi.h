@@ -20,30 +20,25 @@ struct IPAddress {
 };
 
 class WiFiClass {
-  bool on = false;
+  std::string name;
 
 public:
+  bool on = false;                                       // (only the simulator can see this)
   int status() { return world::wifiUp ? WL_CONNECTED : world::wifiProblem; }
   int RSSI() { return world::rssi; }
   IPAddress localIP() { return IPAddress(); }
-  void setHostname(const char* name) { world::hostName = name; }
-  void mode(int mode) { on = on && mode != WIFI_OFF; }
+  void setHostname(const char* hostName) { name = hostName; }
+  void mode(int mode) {
+    if (mode == WIFI_STA) world::hostName = name;        // the real one, too, passes the name on here
+    on = on && mode != WIFI_OFF;
+  }
   void disconnect(bool = false) {}
 
-  // The real one keeps its own copy of the login in the flash. It can only erase that while it's on.
   void begin(const char* name, const char* password) {
     on = true;
-    world::nvs["nvs.net80211"]["sta.ssid"] = name;
+    world::nvs["nvs.net80211"]["sta.ssid"] = name;       // the real one keeps a copy of the login, too
     world::nvs["nvs.net80211"]["sta.pswd"] = password;
   }
-  bool eraseAP() {
-    if (on) world::nvs["nvs.net80211"].clear();
-    return on;
-  }
-  struct Station {
-    WiFiClass& wifi;
-    bool begin() { return wifi.on = true; }
-  } STA{*this};
 
   void softAP(const char* name) { world::apName = name; }
   void softAPdisconnect(bool = false) { world::phones = 0; }

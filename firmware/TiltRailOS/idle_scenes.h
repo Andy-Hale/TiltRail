@@ -214,7 +214,7 @@ namespace idleScenes {
     if (noRails) {
       showMessage("NO RAILS FOUND", "plug in a rail module, or check the R8/R9 jumpers");
     } else if (noPower) {
-      showMessage("RAIL SENSOR OFF", "rail A's top reads under 2 V");
+      showMessage("RAIL SENSOR OFF", "the top of the powered rail reads under 2 V");
     } else {
       if (scene < 0 || now - sceneStart >= SCENES[scene].seconds * 1000) nextScene(now);
       oled.clearBuffer();

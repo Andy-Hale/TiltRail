@@ -30,4 +30,4 @@ namespace rainbowPlay {
   }
 }
 
-const Screen RAINBOW_PLAY = {"Rainbow Play", rainbowPlay::enter, rainbowPlay::tick};
+const Screen RAINBOW_PLAY = {"Rainbow Play", rainbowPlay::enter, rainbowPlay::tick, silence};

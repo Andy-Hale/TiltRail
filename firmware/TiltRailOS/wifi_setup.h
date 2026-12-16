@@ -14,8 +14,8 @@ void joinWifi() {
   char host[sizeof settings.name];            // a network allows letters, digits and hyphens: "MY RAIL" is MY-RAIL
   strcpy(host, settings.name);
   for (char* c = host; *c; c++) if (!isalnum((unsigned char)*c)) *c = '-';
+  WiFi.setHostname(host);                     // (before mode(), or the router doesn't get to know it)
   WiFi.mode(WIFI_STA);
-  WiFi.setHostname(host);
   WiFi.begin(settings.wifiName, settings.wifiPassword);
 }
 
@@ -101,9 +101,12 @@ Show password</label>
   }
 
   void tick(uint32_t now) {
+    pauseGuard();                             // with a bad connection to the phone this can take a while
     server.handleClient();
+    resumeGuard();
+    now = millis();
     if (savedAt) {
-      if (millis() - savedAt < 800) return;   // until the phone has its page
+      if (now - savedAt < 800) return;        // until the phone has its page
       restartNoted = VALID;
       ESP.restart();
     }

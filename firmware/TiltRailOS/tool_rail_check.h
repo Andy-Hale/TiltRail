@@ -17,6 +17,7 @@ namespace railCheck {
   Hold hold;
 
   float lastPos;
+  bool ballWasOn;
   uint32_t lastGaps, rollingBefore, badBefore;
   uint8_t gaps[NUM_LEDS], jumps[NUM_LEDS];    // the faults found at each LED
   float score;
@@ -53,7 +54,7 @@ namespace railCheck {
     setPhase(PASS, now);
     guide = startPlace();
     guideMoved = lastSample = now;
-    lastPos = present ? rawPos : guide;
+    ballWasOn = false;
     lastGaps = contact.longGaps;
     cue(CUE_GO);
   }
@@ -63,9 +64,10 @@ namespace railCheck {
     if (present) {
       int led = constrain((int)(rawPos + 0.5f), 0, LAST_LED);
       if (contact.longGaps != lastGaps && gaps[led] < 250) gaps[led]++;
-      if (fabsf(rawPos - lastPos) > 2.0f && jumps[led] < 250) jumps[led]++;
+      if (ballWasOn && fabsf(rawPos - lastPos) > 2.0f && jumps[led] < 250) jumps[led]++;
       lastPos = rawPos;
     }
+    ballWasOn = present;                      // (a ball that was lifted may come back anywhere)
     lastGaps = contact.longGaps;
   }
 

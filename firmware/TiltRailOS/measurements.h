@@ -50,8 +50,8 @@ namespace statistics {
     float touched = samples ? 100.0f * (1.0f - (float)(contact.gaps - before.gaps) / samples) : 0;
     char score[12] = "   -- ";                // (there is no score while the ball lies still)
     if (rolling >= 100) snprintf(score, sizeof score, "%5.1f%%", contactScore(rolling, contact.bad - before.bad));
-    Serial.printf("top=%4u wiper=%4u mV | P=%6.2f | raw sd=%5.3f px (%4.2f mm) p-p=%5.2f px | "
-                  "smoothed sd=%5.3f px | contact %5.1f%% | score %s | LEDs %.2f A | LED stalls %lu%s\n",
+    Serial.printf("top %4u mV, wiper %4u mV | position %6.2f | raw noise %5.3f LED (%4.2f mm), range %5.2f LED | "
+                  "smoothed noise %5.3f LED | contact %5.1f%% | score %s | LEDs %.2f A | dropped frames %lu%s\n",
                   railTopMv, wiperMv, raw.average(), raw.spread(), raw.spread() * MM_PER_LED,
                   raw.highest - raw.lowest, smooth.spread(), touched, score, battery::ledAmps,
                   (unsigned long)strip.droppedFrames, sensorOn ? "" : "  << top under 2,000 mV: sensor off?");
@@ -246,14 +246,16 @@ namespace ledTest {
     strip.clear();
     strip.show();
     Numbers &dark = positions[0], &white = positions[1];
-    Serial.printf(">> dark   P=%7.3f  sd=%5.3f px  (n=%lu)\n", dark.average(), dark.spread(), (unsigned long)dark.count);
-    Serial.printf(">> white  P=%7.3f  sd=%5.3f px  (n=%lu)\n", white.average(), white.spread(), (unsigned long)white.count);
+    Serial.printf(">> dark:  position %7.3f, noise %5.3f LED  (%lu readings)\n",
+                  dark.average(), dark.spread(), (unsigned long)dark.count);
+    Serial.printf(">> white: position %7.3f, noise %5.3f LED  (%lu readings)\n",
+                  white.average(), white.spread(), (unsigned long)white.count);
     if (dark.count < 100 || white.count < 100) {
       Serial.println(">> not enough readings - was the ball on the rails the whole time?");
       return;
     }
     double moved = white.average() - dark.average();
-    Serial.printf(">> white minus dark = %+.3f px = %+.2f mm  (under 0.2 px: the LEDs don't disturb the rail)\n",
+    Serial.printf(">> white minus dark = %+.3f LED = %+.2f mm  (under 0.2 LED: the strips don't disturb the rail)\n",
                   moved, moved * MM_PER_LED);
   }
 

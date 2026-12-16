@@ -289,7 +289,7 @@ namespace lava {
     if (hot && present) {
       if (every(45, lastSound, now)) sizzle();
     } else if (!hot && eruption == BUBBLING && every(120, lastSound, now)) {
-      beep(300 + 900.0f * (now - eruptionStart) / warningMs(), 40);
+      beep(400 + 800.0f * (now - eruptionStart) / warningMs(), 40);
     }
   }
 

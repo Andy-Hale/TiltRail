@@ -9,7 +9,7 @@ Preferences prefs;
 const int VOLUME_STEPS = 5;                  // Mute, Whisper, Quiet, Normal, Loud
 
 struct Settings {
-  uint8_t brightness = 60;                   // 10 to 160
+  uint8_t brightness = 60;                   // 10 to 160. allowedBrightness() can lower it
   uint8_t volume = 3;                        // 0 = Mute to 4 = Loud
   bool rearStripOff = false;
   char name[16] = "TILTRAIL-1";

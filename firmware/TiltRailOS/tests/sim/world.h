@@ -144,6 +144,7 @@ namespace world {
   int wifiProblem = WL_DISCONNECTED, rssi = -58;
   std::string apName, hostName;
   int phones = 0;                                        // that have joined the WiFi of WiFi Setup
+  uint32_t phoneMs = 0;                                  // how long a phone keeps the web server waiting
   std::vector<WebPage> webPages;
   std::map<std::string, std::string> webArgs;
   std::string webAnswer;
@@ -181,11 +182,13 @@ namespace world {
   }
 
   int postCode = -1, posts = 0;                          // Score Sync's server: what it answers, and what it was sent
+  uint32_t postMs = 0;                                   // how long that takes
   std::string postAnswer, lastPostUrl, lastPostBody;
   int httpsPost(const char* url, const String& body, String& answer) {
     lastPostUrl = url;
     lastPostBody = body.c_str();
     posts++;
+    advanceUs(postMs * 1000);
     if (postCode >= 0) answer = String(postAnswer);
     return postCode;
   }

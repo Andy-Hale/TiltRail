@@ -177,9 +177,7 @@ SCENARIO(calibration_refused) {
   check(rails::state == rails::ESTIMATED, "on the estimate");
   goTo(21);
   run(600);
-  check((pick(0, 4, [] { return isOpen(GAMES_MENU); }) && pick(4, N_GAMES, [] { return gamesMenu::list.page == 1; }) &&
-         (run(1300), pick(3, N_GAMES2, [] { return isOpen(RAINBOW_PLAY); }))),
-        "menus work on the estimate");
+  check(openGame(RAINBOW_PLAY), "menus work on the estimate");
   double e = positionError();
   printf("    position error on the estimate alone %.2f LED\n", e);
   check(e < 2.0, "the estimate is within 2 LEDs");
@@ -316,9 +314,7 @@ SCENARIO(drift) {
   bootCalibrated(21);
   // the rails now read about 3 LEDs further left than the calibration says
   calibration.leftEnd -= 250;
-  check((pick(0, 4, [] { return isOpen(GAMES_MENU); }) && pick(4, N_GAMES, [] { return gamesMenu::list.page == 1; }) &&
-         (run(1300), pick(3, N_GAMES2, [] { return isOpen(RAINBOW_PLAY); }))),
-        "Rainbow Play");
+  check(openGame(RAINBOW_PLAY), "Rainbow Play");
   for (int k = 0; k < 3; k++) {
     tilt(-70);
     run(2500);
@@ -337,9 +333,7 @@ SCENARIO(drift) {
   check(runUntil([] { return isOpen(MAIN_MENU); }, 9000), "no: back to the menu");
   goTo(21);
   run(600);
-  check((pick(0, 4, [] { return isOpen(GAMES_MENU); }) && pick(4, N_GAMES, [] { return gamesMenu::list.page == 1; }) &&
-         (run(1300), pick(3, N_GAMES2, [] { return isOpen(RAINBOW_PLAY); }))),
-        "Rainbow Play again");
+  check(openGame(RAINBOW_PLAY), "Rainbow Play again");
   for (int k = 0; k < 3; k++) {
     tilt(-70);
     run(2500);
@@ -528,9 +522,7 @@ SCENARIO(contact_tools) {
 
 SCENARIO(rail_check) {
   bootCalibrated(21);
-  check((pick(0, 4, [] { return isOpen(GAMES_MENU); }) && pick(4, N_GAMES, [] { return gamesMenu::list.page == 1; }) &&
-         (run(1300), pick(3, N_GAMES2, [] { return isOpen(RAINBOW_PLAY); }))),
-        "Rainbow Play opens");
+  check(openGame(RAINBOW_PLAY), "Rainbow Play opens");
   run(800);
   snap("rainbow play");
   goTo(10);
@@ -568,8 +560,14 @@ SCENARIO(rail_check) {
   check(runUntil([] { return railCheck::phase == railCheck::PASS; }, 9000), "first pass");
   run(2500);
   snap("rail check: following the pacer");
+  lift();
+  run(700);
+  place(railCheck::guide - 8);
   check(runUntil([] { return railCheck::phase == railCheck::RESULT; }, 90000), "four passes finish");
   perLoop = nullptr;
   snap("rail check: result");
+  int jumps = 0;
+  for (int found : railCheck::jumps) jumps += found;
+  check(jumps == 0, "lifting the ball and putting it down elsewhere is no fault of the rails");
   check(runUntil([] { return isOpen(TOOLS_MENU); }, 17000), "Rail Check returns to Tools");
 }

@@ -8,9 +8,9 @@
 #include "rail_calibration.h"
 
 struct Screen {
-  const char* name;                           // up to 15 letters, for the hang guard's report
+  const char* name;                           // up to 15 letters. A game's name is also its line in the menu
   void (*enter)() = nullptr;                  // runs once, when the screen opens
-  void (*tick)(uint32_t now) = nullptr;       // runs 500 times a second while it is open. now = millis()
+  void (*tick)(uint32_t now) = nullptr;       // needed. Runs 500 times a second while it is open. now = millis()
   void (*leave)() = nullptr;                  // runs once, when another screen opens
   bool staysAwake = false;                    // true: the device doesn't fall asleep while it is open
 };
@@ -44,9 +44,10 @@ void restartList();                           // in list_menu.h
 
 // loop() calls this on every pass.
 void runScreen(uint32_t now) {
+  bool mayStay = now < ballMayBeOffUntil || isOpen(MAIN_MENU) || !entered;      // (enter() may set ballMayBeOffUntil)
   if (present) ballOffSince = 0;
   else if (!ballOffSince) ballOffSince = now;
-  else if (now - ballOffSince >= BALL_OFF_EXIT_MS && now >= ballMayBeOffUntil && !isOpen(MAIN_MENU)) {
+  else if (now - ballOffSince >= BALL_OFF_EXIT_MS && !mayStay) {
     ballOffSince = 0;
     silence();
     cue(CUE_BACK);

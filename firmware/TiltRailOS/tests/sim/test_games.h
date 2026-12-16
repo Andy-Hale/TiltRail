@@ -11,8 +11,20 @@ SCENARIO(chase) {
   uint32_t t0 = millis();
   check(runUntil([] { return lumenChase::phase == lumenChase::COUNTDOWN; }, 5000), "hold starts it");
   check(millis() - t0 >= 1400, "the title is on screen at least 1.5 s before the countdown");
+  static int mostLit[lumenChase::WIDEST + 1], lastWidth;
+  static uint32_t widthSince;
+  std::fill(std::begin(mostLit), std::end(mostLit), 0);
   perLoop = [] {
-    if (lumenChase::phase == lumenChase::PLAY) goTo(lumenChase::zone);
+    using namespace lumenChase;
+    if (phase != PLAY) return;
+    goTo(zoneMiddle());
+    if (width != lastWidth) widthSince = millis();
+    lastWidth = width;
+    if (millis() - widthSince < 50) return;
+    int lit = 0;                                         // the zone is yellow or green: no blue. (The ball's light is white)
+    const uint8_t* leds = strip.frontPixels();           // green, red and blue
+    for (int i = 0; i < NUM_LEDS; i++) if ((leds[3 * i] || leds[3 * i + 1]) && !leds[3 * i + 2]) lit++;
+    mostLit[width] = std::max(mostLit[width], lit);
   };
   check(runUntil([] { return lumenChase::phase == lumenChase::PLAY; }, 5000), "play");
   run(9000);
@@ -23,11 +35,15 @@ SCENARIO(chase) {
   snap("chase: game over");
   printf("    Lumen Chase: scored %d\n", lumenChase::score);
   check(lumenChase::score >= 15, "a steady player scores");
+  for (int width = lumenChase::NARROWEST; width <= lumenChase::WIDEST; width++) {
+    check(mostLit[width] == width, "a zone of " + std::to_string(width) + " lights as many LEDs, not " +
+                                       std::to_string(mostLit[width]));
+  }
 }
 
 int playChase(bool lifts) {
   static uint32_t liftedAt;
-  static float aim;
+  static int aim;
   static bool lifting;
   liftedAt = 0;
   aim = -1;
@@ -39,16 +55,16 @@ int playChase(bool lifts) {
   perLoop = [] {
     if (lumenChase::phase != lumenChase::PLAY) return;
     if (!lifting) {
-      goTo(lumenChase::zone);
+      goTo(lumenChase::zoneMiddle());
       return;
     }
     // lift the ball, take a moment to aim, and drop it into the zone
-    if (lumenChase::zone != aim) {
-      aim = lumenChase::zone;
+    if (lumenChase::zoneStart != aim) {
+      aim = lumenChase::zoneStart;
       lift();
       liftedAt = millis();
     } else if (!ball.on && millis() - liftedAt >= 700)
-      place(aim);
+      place(lumenChase::zoneMiddle());
   };
   runUntil([] { return lumenChase::phase == lumenChase::RESULT; }, 400000);
   perLoop = nullptr;
@@ -269,7 +285,7 @@ SCENARIO(tracer_versus) {
   snap("tracer versus: result");
   check(runUntil([] { return isOpen(GAMES_MENU); }, 9000), "back to Games");
   // a leader who does not move at all
-  goTo(itemCenter(1, N_GAMES2));
+  goTo(itemCenter(1, itemsOnPage(gamesMenu::list)));
   check(gamesMenu::list.page == 1 && runUntil([] { return isOpen(TRACER); }, 9000),
         "Tracer again (the game came back to More Games)");
   check(pick(1, 3, [] { return tracer::phase == tracer::INTRO; }), "Versus");
@@ -277,6 +293,28 @@ SCENARIO(tracer_versus) {
   runUntil([] { return tracer::phase == tracer::HAND_OVER || !isOpen(TRACER); }, 40000);
   run(1500);
   snap("tracer versus: leader never moved");
+  run(1000);
+  check(tracer::phase == tracer::HAND_OVER, "the leader's own ball at the start doesn't end the hand-over at once");
+  check(runUntil([] { return tracer::phase == tracer::FOLLOWER_READY; }, 3000), "but the follower's does");
+}
+
+bool toneSounds() {
+#if HAS_SPEAKER
+  return mixer::lead.askOn;
+#else
+  return world::buzzer.duty > 0;
+#endif
+}
+
+SCENARIO(rainbow_play) {
+  bootCalibrated(21);
+  check(openGame(RAINBOW_PLAY), "Rainbow Play opens");
+  run(2500);
+  check(toneSounds(), "the ball plays a tone");
+  world::serialIn += "C";
+  check(runUntil([] { return isOpen(CALIBRATE); }, 500), "another screen opens, with the ball still on the rails");
+  run(800);
+  check(!toneSounds(), "the tone ends with the game");
 }
 
 SCENARIO(tracer_dark) {

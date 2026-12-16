@@ -10,6 +10,8 @@
 
 namespace music {
   // ---- the songs, all traditional ----
+  // To add one, write its notes like these, then add it to SONG and SONG_NAMES, and 1 to SONGS. A
+  // song can have 8 different notes, from -12 to 24.
   struct Note { int8_t semitone; uint8_t eighths; };           // 0 = middle C; the length in eighth notes
   const Note HOT_CROSS_BUNS[] = {
     {4,2},{2,2},{0,4}, {4,2},{2,2},{0,4}, {0,1},{0,1},{0,1},{0,1},{2,1},{2,1},{2,1},{2,1}, {4,2},{2,2},{0,4}
@@ -58,6 +60,7 @@ namespace music {
   enum Mode : uint8_t { PLAY_ALONG, ECHO, RHYTHM };
   const char* const MODE_NAMES[] = {"Play Along", "Echo", "Rhythm", "< Back"};
   const char* const MODE_TITLES[] = {"PLAY ALONG", "ECHO", "RHYTHM"};
+  const char MODE_LETTERS[] = {'p', 'e', 'r'};                 // for the names of the saved scores
   const char* const MODE_LINES[] = {"the song waits", "copy it from memory", "keep up with it", ""};
   const char* const MODE_HOW[] = {
     "roll to the bright key. no hurry",
@@ -85,9 +88,9 @@ namespace music {
   // ---- best scores, for each song and mode ----
   int bests[SONGS];                           // in the chosen mode, 0 = not played yet
 
-  struct ScoreKey {
+  struct ScoreKey {                           // Echo with the third song is "me2"
     char text[8];
-    ScoreKey(Mode m, int songNumber) { snprintf(text, sizeof text, "m%c%d", "per"[m], songNumber); }
+    ScoreKey(Mode m, int songNumber) { snprintf(text, sizeof text, "m%c%d", MODE_LETTERS[m], songNumber); }
     operator const char*() const { return text; }
   };
   int bestTime(int songNumber) { return bestScore(ScoreKey(PLAY_ALONG, songNumber), 0); }    // in 0.1 s
@@ -578,6 +581,7 @@ namespace music {
     } else if (picked >= 0) {
       songNumber = picked;
       song = &SONG[picked];
+      level = 0;
       buildKeys();
       setPhase(INTRO, now);
       note = flashKey = -1;

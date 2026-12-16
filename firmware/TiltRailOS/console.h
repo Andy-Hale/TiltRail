@@ -31,12 +31,12 @@ TiltRail OS console
   void trimBatteryVolts() {
     float volts = Serial.parseFloat();
     if (volts <= 2.5f || volts >= 4.5f || battery::pinVolts <= 0.5f) {
-      Serial.println("\n>> usage: m3.531 - your meter across the junction nuts, LEDs dark");
+      Serial.println("\n>> usage: m3.531 - what a voltmeter shows at the battery, with the LEDs dark");
       return;
     }
     settings.batteryDivider = volts / battery::pinVolts;
     saveSettings();
-    Serial.printf("\n>> VBAT cal = %.4f  (meter %.3f V / pin %.3f V)\n", settings.batteryDivider, volts, battery::pinVolts);
+    Serial.printf("\n>> battery divider = %.4f  (meter %.3f V / pin %.3f V)\n", settings.batteryDivider, volts, battery::pinVolts);
   }
 
   void trimBatteryResistance() {
@@ -47,11 +47,12 @@ TiltRail OS console
     }
     settings.packMilliohms = milliohms;
     saveSettings();
-    Serial.printf("\n>> pack R = %.0f mOhm\n", milliohms);
+    Serial.printf("\n>> battery resistance = %.0f milliohms\n", milliohms);
   }
 
   void printBattery() {
-    Serial.printf("BATT pin=%.3f V  cell=%.3f V  Iled=%.2f A  Ibat=%.2f A  ir=+%.3f V  filt=%.3f V  soc=%3d%%%s%s%s\n",
+    Serial.printf("battery: pin %.3f V, under load %.3f V, LEDs %.2f A, in all %.2f A, loss %.3f V, "
+                  "without load %.3f V, %3d%%%s%s%s\n",
                   battery::pinVolts, battery::loadedVolts, battery::ledAmps, battery::cellAmps,
                   battery::cellAmps * settings.packMilliohms / 1000, battery::volts, battery::percent,
                   usbConnected() ? "  USB" : "", charging() ? "  CHARGING" : "", batteryLow ? "  LOW" : "");
@@ -94,7 +95,8 @@ TiltRail OS console
       case 'k': trimBatteryResistance(); break;
       case 'c':
         rails::print();
-        Serial.printf("  VBAT cal %.4f   pack R %.0f mOhm\n", settings.batteryDivider, settings.packMilliohms);
+        Serial.printf("  battery divider %.4f, battery resistance %.0f milliohms\n",
+                      settings.batteryDivider, settings.packMilliohms);
         break;
       case 'C':
         Serial.println("\n>> starting Calibrate");
@@ -109,7 +111,7 @@ TiltRail OS console
       case 'U':
         Serial.printf("\n>> update key self-test: %s\n", updateKeyWorks()
                       ? "PASS - updates signed with the TiltRail key will be accepted"
-                      : "FAIL - this firmware would refuse every update");
+                      : "FAIL - they will be refused (right, if this firmware has a key of your own)");
         break;
       case 'K':
         Serial.printf("\n>> score sync signing self-test: %s\n",
