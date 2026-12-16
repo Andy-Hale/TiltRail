@@ -21,8 +21,8 @@ Later versions come over WiFi: **Settings > Online > Check Update** installs the
 
 ## How it works
 
-- **The ball.** A small task reads the rails 1,000 times a second. The rest of the code uses two values: `present` (is the ball on the rails?) and `ballPos` (where, from 0 at the left end to 42 at the right, the same numbers as the LEDs).
-- **Screens.** A menu, a game or a message is a `Screen`: a name and up to three functions. `enter()` runs once when it opens, `tick()` 500 times a second, and `leave()` when another one opens. `goScreen()` opens one.
+- **The ball.** A small task reads the rails 1,000 times a second. The rest of the code mostly needs two values: `present` (is the ball on the rails?) and `ballPos` (where, from 0 at the left end to 42 at the right, the same numbers as the LEDs).
+- **Screens.** A menu, a game or a message is a `Screen`: a name and a `tick()` that runs 500 times a second. If it needs them, it also has an `enter()` for the moment it opens, and a `leave()` for when another one opens. `goScreen()` opens one.
 - **Nothing waits.** A `tick()` does a little and returns. If it waited, the ball, the lights and the sound would stand still.
 - **Lights, display, sound.** Draw into `strip` and `oled`. `cue()` plays a sound, `beep()` a tone.
 
@@ -71,14 +71,17 @@ Most numbers worth changing are at the top of their file, with their unit. A few
 | The songs | The notes at the top of `game_music.h` |
 | How long to hold the ball to pick something | `PICK_MS` in `list_menu.h` |
 | When the device falls asleep | `IDLE_MS` in `auto_sleep.h` |
-| The choices of brightness and volume | `menus.h` |
+| How bright the steps of Brightness are | `VALUES` in `menus.h`. (`leds.h` keeps them within what the 5 V supply can give) |
+| How loud the steps of Volume are | `VOLUME_LEVEL` in `sound_speaker.h`, `PULSE_WIDTH` in `sound_buzzer.h` |
 | Pins, for your own board | `board.h` |
 
 Then play all of it on your computer before you upload: see [the simulator](tests/sim).
 
+Your version stays on the device until a newer official release is out and you say yes to it in **Check Update**.
+
 ### Add a game
 
-1. Copy `game_rainbow_play.h`, the shortest one, to `game_my_game.h`. In the copy rename `rainbowPlay` to `myGame`, `RAINBOW_PLAY` to `MY_GAME`, and the two texts.
+1. Copy `game_rainbow_play.h`, the shortest one, to `game_my_game.h`. In the copy rename `rainbowPlay` to `myGame` and `RAINBOW_PLAY` to `MY_GAME`. Change the three texts: the title and the instructions in `enter()`, and the name in the last line, which the menu shows.
 2. In `games.h`, include the new file and give it a line in `GAMES`:
 
    ```cpp
@@ -86,23 +89,30 @@ Then play all of it on your computer before you upload: see [the simulator](test
    ```
 3. Upload. Your game is under **Games > More Games**.
 
-To keep a best score, pick a short key for it:
+For a game with rounds and points, `game_recall.h` is the better example. It takes the countdown, the result and the green light for another round from `game_kit.h`. Good to know:
+
+- The variables keep their values after a game closes. So `enter()` sets all of them.
+- `beep(pitch, ms)` ends by itself. Without the time, the tone goes on until `silence()`.
+- `introCard()` can also show for how many players it is: add `ONE_PLAYER` or `TWO_PLAYERS` at the end.
+
+To keep a best score, give it a key of up to 15 letters:
 
 ```cpp
-if (score > bestScore("mygame", 0)) saveBestScore("mygame", score);      // 0: there is none yet
+int best() { return bestScore("mygame", 0); }            // 0: there is none yet
+void eraseBest() { eraseBestScore("mygame"); }
 ```
 
-The third value in `GAMES` is a function that erases it, for **Reset Scores**.
+At the end of a round, `if (score > best()) saveBestScore("mygame", score);` saves it. With `myGame::eraseBest` in place of `nullptr` in `GAMES`, it can be erased in **Reset Scores**.
 
-If you change how an existing game gives points, also add a higher `rules` number to its line in `BOARDS` (`score_sync.h`). Your scores then stay out of the public leaderboard, where they wouldn't compare.
+If you change the points, the length or a song of an existing game, leave **Score Sync** off. Your scores wouldn't compare with the others on the public leaderboard.
 
 ### Update the web version
 
-`web/build.sh` compiles the sketch for the browser and puts the page into `docs/play`. It needs [Emscripten](https://emscripten.org).
+`web/build.sh` compiles the sketch for the browser and puts the page into `docs/play`. It needs [Emscripten](https://emscripten.org), the U8g2 library and python3.
 
 ### Release updates of your own
 
-A device installs an update only if its signature fits the key in `internet.h`. To release your own version, make a pair of keys:
+A device installs an update only if its signature fits the key in `internet.h`. To release your own version, make a pair of keys in this folder:
 
 ```bash
 mkdir keys
@@ -110,7 +120,7 @@ openssl ecparam -name prime256v1 -genkey -noout -out keys/tiltrail_update_privat
 openssl ec -in keys/tiltrail_update_private_key.pem -pubout -out keys/tiltrail_update_public_key.pem
 ```
 
-Put the text of the public key into `UPDATE_KEY` in `internet.h` and the address of your repository into `RELEASES` in `updates.h`. Load that version over USB once. From then on:
+Put the text of the public key into `UPDATE_KEY` in `internet.h`, each line with quotes and `\n` like the ones there. Put the address of your own releases into `RELEASES` in `updates.h`. It ends in `/releases/`. Load that version over USB once. From then on, in this folder:
 
 1. Raise `FW_NUMBER` in `TiltRailOS.ino`.
 2. Run `tools/build_all.sh v9.4.0`, with your number. Needs arduino-cli.

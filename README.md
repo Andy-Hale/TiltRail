@@ -77,7 +77,7 @@ The position readings become less accurate over time, and can be recovered by cl
 
 ## Sending it by parcel
 
-**Settings > Device > Ship Mode** gets a TiltRail ready for a courier. It uses up the battery's extra charge with a slow light show, because lithium batteries should travel about a quarter full. From a full battery that takes about 4 hours. Then it erases your scores, names and WiFi, and sleeps until somebody plugs in USB power. No bump on the way can switch it on.
+**Settings > Device > Ship Mode** gets a TiltRail ready for a courier. It uses up the battery's extra charge with a slow light show, because lithium batteries should travel about a quarter full. From a full battery that takes about 4 hours. Then it erases your scores, names, WiFi and settings, and sleeps until somebody plugs in USB power. No bump on the way can switch it on.
 
 ## How it got here
 

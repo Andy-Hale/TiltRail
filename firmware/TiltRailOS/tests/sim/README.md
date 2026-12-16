@@ -15,7 +15,7 @@ build/sim_e2                # list them
 
 For the G2, use `./build.sh g2` and `./run.sh g2`. `s3` is the bare board on a workbench.
 
-Then open `build/out_e2/index.html`: it shows every screen the scenarios stopped at. The E2's sounds are there as WAV files.
+After a run of every scenario, open `build/out_e2/index.html`: it shows each screen they stopped at. The E2's sounds are there as WAV files.
 
 ## Read the result
 
@@ -53,7 +53,7 @@ Put it in the `test_*.h` file it fits. `player.h` has the functions to play with
 
 ## What it can't tell you
 
-- **WiFi, updates, Score Sync:** the scenarios set the answers of GitHub and the leaderboard (`world::manifest`, `world::postAnswer`, `world::boardsText`). Downloading and signing are not run here. `tests/crypto` checks the signatures.
+- **WiFi, updates, Score Sync:** the scenarios set the answers of GitHub and the leaderboard (`world::manifest`, `world::postAnswer`, `world::boardsText`). Downloading and signing are not run here. `tests/crypto` checks how scores are signed.
 - **Dirty rails:** `world::rail.dirt` goes from 0 (clean) to 1 (the first G2 before its first wipe with alcohol). The numbers come from that one device.
 - **Real hands:** the simulated player is steadier than a person.
 - **Brightness, heat and loudness** need the real device.
