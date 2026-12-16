@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<!-- The playable TiltRail. It runs the real firmware (tiltrail.js, built from web.cpp). This page draws
+     the device, plays its sounds and has the controls. https://github.com/Andy-Hale/TiltRail -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play TiltRail</title>
+<meta name="description" content="TiltRail is a handheld balance game with a steel ball and no buttons. Try it in your browser.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&display=swap">
+<style>
+  :root {
+    --paper: #F3F2F6; --surface: #FFFFFF; --line: #C4BED2;
+    --ink: #16141C; --ink-2: #514C60; --amber: #B5661A; --on-amber: #FFFFFF;
+    --stage: #101218; --stage-ink: #E9EAF0; --stage-ink-2: #A7ABBA; --stage-amber: #F0A247;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0E1014; --surface: #1E222C; --line: #363B49;
+      --ink: #E9EAF0; --ink-2: #A7ABBA; --amber: #F0A247; --on-amber: #16141C;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 Archivo, "Helvetica Neue", Arial, sans-serif; }
+  a { color: var(--amber); }
+  :focus-visible { outline: 2px solid var(--stage-amber); outline-offset: 3px; }
+
+  header, .controls, .notes { max-width: 1100px; margin: 0 auto; padding: 14px 20px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; }
+  h1 { font-size: 20px; letter-spacing: -0.02em; margin: 0; }
+  header p { margin: 0; flex: 1 1 320px; color: var(--ink-2); }
+
+  .stage { position: relative; background: var(--stage); color: var(--stage-ink); }
+  canvas { display: block; margin: 0 auto; width: 100%; max-width: 1100px; touch-action: none; cursor: grab; }
+  .cover {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; padding: 0 20px; text-align: center; background: rgb(16 18 24 / 0.66);
+  }
+  .cover p { margin: 0; }
+
+  button {
+    min-height: 48px; padding: 0 22px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer;
+    background: var(--surface); color: var(--ink); font: inherit; font-weight: 600;
+  }
+  button:hover { border-color: var(--amber); }
+  button.next { background: var(--amber); border-color: var(--amber); color: var(--on-amber); }
+  button.plain { min-height: 0; padding: 0; border: 0; background: none; color: var(--amber); font-weight: 500; text-decoration: underline; }
+  [hidden] { display: none !important; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; padding-top: 20px; }
+  .tilt { flex: 1 1 340px; display: grid; grid-template-columns: auto 1fr 3.6em; align-items: center; gap: 14px; font-weight: 600; }
+  .tilt output { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  #ball { min-width: 11.5em; }
+
+  input[type=range] { appearance: none; width: 100%; height: 48px; margin: 0; background: none; cursor: ew-resize; touch-action: none; }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 8px; border-radius: 4px;
+    background: linear-gradient(var(--amber), var(--amber)) center / 2px 100% no-repeat var(--line);
+  }
+  input[type=range]::-moz-range-track {
+    height: 8px; border-radius: 4px;
+    background: linear-gradient(var(--amber), var(--amber)) center / 2px 100% no-repeat var(--line);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    appearance: none; width: 44px; height: 44px; margin-top: -18px; border: 0; border-radius: 50%; background: var(--amber);
+  }
+  input[type=range]::-moz-range-thumb { width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--amber); }
+
+  .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px 40px; padding-bottom: 40px; }
+  h2 { font-size: 16px; margin: 14px 0 4px; }
+  .notes p, .notes ul { margin: 0 0 8px; color: var(--ink-2); }
+  .notes ul { padding-left: 1.1em; }
+  kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>TiltRail</h1>
+  <p>A handheld balance game with a steel ball and no buttons. Try it here: this is its real firmware.</p>
+  <a href="https://github.com/Andy-Hale/TiltRail">Build your own</a>
+</header>
+
+<div class="stage">
+  <canvas id="picture" role="img" aria-label="The TiltRail: rails with a steel ball, a strip of 43 lights and a small display"></canvas>
+  <div class="cover" id="cover">
+    <button class="next" id="start">Switch it on</button>
+    <p id="message">It makes sounds.</p>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="tilt">
+    <label for="tilt">Tilt</label>
+    <input type="range" id="tilt" min="-1" max="1" step="0.005" value="0">
+    <output id="degrees">0.0°</output>
+  </div>
+  <button id="ball">Put the ball on</button>
+  <button id="sound">Sound: on</button>
+  <button id="usb" hidden>Plug in USB</button>
+</div>
+
+<div class="notes">
+  <section>
+    <h2>How to play</h2>
+    <ul>
+      <li>Put the ball on the rails, then tilt them to roll it.</li>
+      <li>To pick something, roll the ball there and hold it still for 3 seconds.</li>
+      <li>To leave a game, lift the ball.</li>
+    </ul>
+    <p>Keys: <kbd>←</kbd> <kbd>→</kbd> tilt, <kbd>space</kbd> lifts the ball and puts it back. Or grab the rails in the picture.</p>
+  </section>
+  <section>
+    <h2>What's real</h2>
+    <p>The games, the lights, the display and the sounds come from TiltRail's own firmware, built for your browser. The ball and the rails are simulated, and the display is drawn larger than it is. WiFi and the online leaderboard need a real TiltRail. <a href="https://github.com/olikraus/u8g2">U8g2</a> draws the letters (<a href="U8g2-license.txt">license</a>).</p>
+    <p>Your best scores stay in this browser. <button class="plain" id="reset">Erase them and start over</button></p>
+  </section>
+</div>
+
+<script src="tiltrail.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const LEDS = 43, MOST_TILT = 10;
+
+// ---- what the player does ----
+const player = { tilt: 0, ballOn: false, dropAt: 21, usb: false };    // tilt: degrees to the right. dropAt: an LED
+const keys = { ArrowLeft: false, ArrowRight: false };
+let keyTilt = 0;
+
+function setTilt(degrees) {
+  player.tilt = clamp(degrees, -MOST_TILT, MOST_TILT);
+  $("degrees").textContent = player.tilt.toFixed(1) + "°";
+  if (degrees) wakeUp(BY_MOTION);
+}
+// The slider is finest in the middle.
+const fromSlider = value => Math.sign(value) * Math.abs(value) ** 1.5 * MOST_TILT;
+const toSlider = degrees => Math.sign(degrees) * (Math.abs(degrees) / MOST_TILT) ** (1 / 1.5);
+
+function setBall(on, place = player.dropAt) {
+  player.ballOn = on;
+  player.dropAt = clamp(place, 0, LEDS - 1);
+  $("ball").textContent = on ? "Lift the ball" : "Put the ball on";
+  $("ball").classList.toggle("next", !on && !!device);
+  wakeUp(BY_MOTION);
+}
+function setUsb(on) {
+  player.usb = on;
+  $("usb").textContent = on ? "Unplug USB" : "Plug in USB";
+  if (on) wakeUp(BY_USB);
+}
+
+$("tilt").addEventListener("input", event => setTilt(fromSlider(+event.target.value)));
+for (const letGo of ["pointerup", "pointercancel", "change"]) {
+  $("tilt").addEventListener(letGo, () => { setTilt(0); $("tilt").value = 0; });
+}
+$("ball").addEventListener("click", () => setBall(!player.ballOn));
+$("usb").addEventListener("click", () => setUsb(!player.usb));
+
+addEventListener("keydown", event => {
+  if (event.key in keys) {
+    keys[event.key] = true;
+    wakeUp(BY_MOTION);
+  } else if (event.key === " " && !event.repeat && !event.target.closest("button, a")) {
+    setBall(!player.ballOn);
+  } else return;
+  event.preventDefault();
+});
+addEventListener("keyup", event => { if (event.key in keys) keys[event.key] = false; });
+addEventListener("blur", () => { keys.ArrowLeft = keys.ArrowRight = false; });
+
+function tiltWithKeys(ms) {
+  const goal = (keys.ArrowRight - keys.ArrowLeft) * 5;
+  if (!goal && !keyTilt) return;
+  keyTilt += clamp(goal - keyTilt, -0.03 * ms, 0.03 * ms);
+  setTilt(keyTilt);
+  $("tilt").value = toSlider(keyTilt);
+}
+
+// In the picture: touch the ball to lift it, touch the rails to put it on, or grab them and turn.
+let grabbed = null;
+function onRails(event) {                                  // where a touch is, from the middle of the rails
+  const box = canvas.getBoundingClientRect();
+  const x = event.clientX - box.left - view.x, y = event.clientY - box.top - view.y;
+  const turn = -shownTilt * Math.PI / 180;
+  return { x: x * Math.cos(turn) - y * Math.sin(turn), y: x * Math.sin(turn) + y * Math.cos(turn), screenY: y };
+}
+const canvas = $("picture");
+canvas.addEventListener("pointerdown", event => {
+  const at = onRails(event), led = at.x / view.led + 21;
+  const reach = Math.max(2.5 * view.led, 22);
+  if (player.ballOn && Math.hypot(at.x - (ballAt - 21) * view.led, at.y) < reach) return setBall(false, ballAt);
+  if (!player.ballOn && Math.abs(at.y) < reach && led > -1 && led < LEDS) return setBall(true, led);
+  grabbed = at;
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener("pointermove", event => {
+  if (!grabbed) return;
+  const lever = Math.max(Math.abs(grabbed.x), 10 * view.led);
+  const pulled = (onRails(event).screenY - grabbed.screenY) * Math.sign(grabbed.x);
+  setTilt(Math.atan2(pulled, lever) * 180 / Math.PI);
+  $("tilt").value = toSlider(player.tilt);
+});
+for (const letGo of ["pointerup", "pointercancel"]) {
+  canvas.addEventListener(letGo, () => {
+    if (grabbed) setTilt(0);
+    $("tilt").value = 0;
+    grabbed = null;
+  });
+}
+
+// ---- the device ----
+const DARK = { dots: new Uint8Array(128 * 64), contrast: 0, strip: new Uint8Array(LEDS * 3) };
+let device = null;                                         // null: switched off. Or "on", "asleep", "needs USB"
+let shown = DARK, shownTilt = 0, ballAt = 21;
+let goOn = null;                                           // lets the firmware run until the next picture is due
+
+const store = {                                            // (a browser may refuse to keep anything)
+  read() { try { return localStorage.getItem("tiltrail") || ""; } catch { return ""; } },
+  write(text) { try { localStorage.setItem("tiltrail", text); } catch {} },
+  clear() { try { localStorage.removeItem("tiltrail"); } catch {} }
+};
+
+const FRESH = 0, BY_MOTION = 1, BY_USB = 2;                 // why it starts
+function switchOn(wokenBy) {
+  device = "on";
+  $("cover").hidden = true;
+  setBall(player.ballOn, ballAt);
+  let mine = true;                                         // until it ends, and another one starts
+  createTiltRail({
+    wokenBy,
+    saved: store.read(),
+    keepSaved(text) { if (mine) store.write(text); },
+    nextPicture(picture) {
+      shown = picture;
+      shownTilt = picture.tilt;
+      if (player.ballOn) ballAt = picture.ballAt;
+      draw();
+      playSound(picture.sound);
+      return new Promise(resolve => { goOn = resolve; });
+    },
+    ended(asleep, motionWakes) {
+      mine = false;
+      shown = DARK;
+      device = !asleep ? null : motionWakes ? "asleep" : "needs USB";
+      $("cover").hidden = !asleep;
+      $("start").hidden = true;
+      $("message").textContent = motionWakes ? "It fell asleep. Tilt it to wake it up." : "It's switched off. Only USB power wakes it.";
+      if (!motionWakes && asleep) $("usb").hidden = false;
+      if (!asleep) setTimeout(switchOn, 300, FRESH);
+    }
+  }).catch(error => {
+    $("cover").hidden = false;
+    $("message").textContent = "This browser can't run it: " + error.message;
+  });
+}
+function wakeUp(by) {
+  if (device === "asleep" || device === "needs USB" && by === BY_USB) switchOn(by);
+}
+
+$("start").addEventListener("click", () => switchOn(FRESH));
+$("reset").addEventListener("click", () => { store.clear(); location.reload(); });
+
+let before = 0;
+function frame(now) {
+  const passedMs = Math.min(now - before, 50);             // (a page in the background gets no frames: it pauses)
+  before = now;
+  tiltWithKeys(passedMs);
+  if (goOn) {
+    const resolve = goOn;
+    goOn = null;
+    resolve({ passedMs, ...player });
+  } else {
+    if (device !== "on") shownTilt = player.tilt;
+    draw();
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---- sound: the firmware's own mixer, 22,050 samples a second ----
+let audio = null, soundOn = true, soundUntil = 0;
+for (const gesture of ["pointerup", "keydown", "click"]) {  // a browser allows sound only after the first one
+  addEventListener(gesture, () => {
+    audio ||= new AudioContext({ sampleRate: 22050 });
+    if (audio.state !== "running") audio.resume();
+  }, { capture: true });
+}
+$("sound").addEventListener("click", () => {
+  soundOn = !soundOn;
+  $("sound").textContent = soundOn ? "Sound: on" : "Sound: off";
+});
+
+function playSound(samples) {
+  if (!audio || !soundOn || !samples.length) return;
+  if (soundUntil < audio.currentTime) soundUntil = audio.currentTime + 0.06;      // a little ahead, so that it never breaks off
+  if (samples.some(sample => sample)) {
+    const buffer = audio.createBuffer(1, samples.length, 22050);
+    buffer.copyToChannel(Float32Array.from(samples, sample => sample / 32768), 0);
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audio.destination);
+    source.start(soundUntil);
+  }
+  soundUntil += samples.length / 22050;
+}
+
+// ---- the picture ----
+const pen = canvas.getContext("2d");
+const view = { x: 0, y: 0, led: 10, dot: 2 };              // the middle of the rails, the size of an LED and of a display dot
+const display = Object.assign(document.createElement("canvas"), { width: 128, height: 64 });
+const displayPen = display.getContext("2d"), displayDots = displayPen.createImageData(128, 64);
+const ball = { x: 0, y: 0 };                               // where it's drawn: it glides when it's lifted or put on
+
+function fitToPage() {
+  const width = canvas.clientWidth, sharpness = devicePixelRatio || 1;
+  view.led = width / 66;
+  view.dot = Math.max(width / 400, Math.min(1.9, width / 170));
+  view.x = width / 2;
+  view.y = 94 * view.dot + 3.5 * view.led;                 // (with room for the tilt)
+  const height = view.y + 10 * view.led;
+  canvas.style.height = height + "px";
+  canvas.width = width * sharpness;
+  canvas.height = height * sharpness;
+  draw();
+}
+
+// LEDs are bright at levels where a screen still looks black. The strip's bytes are green, red, blue.
+function ledColor(i) {
+  const brighter = level => Math.min(1, level / 255 * 5) ** (1 / 2.2) * 255;
+  return [1, 0, 2].map(k => Math.round(brighter(shown.strip[i * 3 + k])));
+}
+
+function shape(points, color) {
+  pen.beginPath();
+  points.forEach(([x, y]) => pen.lineTo(x, y));
+  pen.closePath();
+  pen.fillStyle = color;
+  pen.fill();
+}
+function shade(y0, y1, ...colors) {
+  const gradient = pen.createLinearGradient(0, y0, 0, y1);
+  colors.forEach((color, i) => gradient.addColorStop(i / (colors.length - 1), color));
+  return gradient;
+}
+function sphere(x, y, radius, light, middle, dark) {
+  const gradient = pen.createRadialGradient(x - radius * 0.35, y - radius * 0.45, radius * 0.05, x, y, radius);
+  gradient.addColorStop(0, light);
+  gradient.addColorStop(0.45, middle);
+  gradient.addColorStop(1, dark);
+  pen.beginPath();
+  pen.arc(x, y, radius, 0, 7);
+  pen.fillStyle = gradient;
+  pen.fill();
+}
+
+function drawDisplay() {
+  const { led, dot } = view, width = 128 * dot, height = 64 * dot, rim = 7 * dot;
+  const bottom = -2.4 * led, top = bottom - height - 2.4 * rim, side = width / 2 + rim;
+  shape([[-side, bottom], [-side, top + rim], [rim - side, top], [side - rim, top], [side, top + rim], [side, bottom]],
+        shade(top, bottom, "#66636E", "#47444E"));
+  pen.fillStyle = "#050608";
+  pen.fillRect(-width / 2 - 2 * dot, top + rim - 2 * dot, width + 4 * dot, height + 4 * dot);
+
+  const bright = shown.contrast ? 0.4 + 0.6 * Math.min(1, shown.contrast / 207) : 0;
+  for (let i = 0; i < 128 * 64; i++) displayDots.data.set([124, 218, 255, shown.dots[i] ? 255 * bright : 0], i * 4);
+  displayPen.putImageData(displayDots, 0, 0);
+  pen.imageSmoothingEnabled = false;
+  pen.drawImage(display, -width / 2, top + rim, width, height);
+}
+
+function drawRails() {
+  const { led } = view, end = 24.6 * led;
+  for (const side of [-1, 1]) {
+    pen.fillStyle = "#2B2930";
+    pen.fillRect(side > 0 ? end : -end - 1.6 * led, -0.6 * led, 1.6 * led, 3.4 * led);
+    sphere(side * (end + 4 * led), 1.1 * led, 3.3 * led, "#7FB0D2", "#35658A", "#122B3D");
+  }
+  shape([[-13 * led, 5 * led], [-8 * led, 7.6 * led], [8 * led, 7.6 * led], [13 * led, 5 * led]], "#37343D");
+  pen.fillStyle = "#211F26";
+  for (let i = 0; i < 5; i++) pen.fillRect((i - 2) * 0.8 * led - 0.15 * led, 5.9 * led, 0.3 * led, 1 * led);
+
+  shape([[-end, -2.6 * led], [end, -2.6 * led], [end, 5.1 * led], [-end, 5.1 * led]],
+        shade(-2.6 * led, 5.1 * led, "#6B6873", "#55525C", "#3D3A43"));
+  pen.fillStyle = shade(-2.1 * led, 1.7 * led, "#2F6286", "#16344A", "#2A5878");
+  pen.fillRect(-end + 0.8 * led, -2.1 * led, 2 * end - 1.6 * led, 3.8 * led);
+  pen.fillStyle = "#07090C";                               // the two conductive rails
+  pen.fillRect(-22.6 * led, -1.15 * led, 45.2 * led, 0.42 * led);
+  pen.fillRect(-22.6 * led, 0.45 * led, 45.2 * led, 0.42 * led);
+  pen.fillStyle = "#3D7399";                               // the ball stops here
+  pen.fillRect(-end + 0.8 * led, -2.4 * led, 0.9 * led, 4.4 * led);
+  pen.fillRect(end - 1.7 * led, -2.4 * led, 0.9 * led, 4.4 * led);
+
+  pen.fillStyle = "#0B0B0E";
+  pen.fillRect(-21.7 * led, 2.5 * led, 43.4 * led, 1.5 * led);
+}
+
+function drawLeds() {
+  const { led } = view, y = 3.25 * led;
+  for (let i = 0; i < LEDS; i++) {
+    const x = (i - 21) * led, color = ledColor(i), bright = Math.max(...color) / 255;
+    pen.fillStyle = "#34323A";
+    pen.fillRect(x - 0.38 * led, y - 0.38 * led, 0.76 * led, 0.76 * led);
+    if (!bright) continue;
+    pen.fillStyle = `rgb(${color})`;
+    pen.fillRect(x - 0.38 * led, y - 0.38 * led, 0.76 * led, 0.76 * led);
+    const glow = pen.createRadialGradient(x, y, 0, x, y, 3.4 * led);
+    glow.addColorStop(0, `rgba(${color}, ${0.42 * bright})`);
+    glow.addColorStop(1, `rgba(${color}, 0)`);
+    pen.globalCompositeOperation = "lighter";
+    pen.fillStyle = glow;
+    pen.fillRect(x - 3.4 * led, y - 3.4 * led, 6.8 * led, 6.8 * led);
+    pen.globalCompositeOperation = "source-over";
+  }
+}
+
+function draw() {
+  const { led, dot } = view, sharpness = canvas.width / canvas.clientWidth, turn = shownTilt * Math.PI / 180;
+  pen.setTransform(sharpness, 0, 0, sharpness, 0, 0);
+  pen.clearRect(0, 0, canvas.width, canvas.height);
+  pen.translate(view.x, view.y);
+  pen.rotate(turn);
+  drawDisplay();
+  drawRails();
+
+  // The ball lies on the rails, or it's held at the left of the display.
+  const goal = player.ballOn ? { x: (ballAt - 21) * led, y: -0.5 * led } : { x: -71 * dot - 5 * led, y: -9 * led };
+  const glide = player.ballOn && Math.hypot(goal.x - ball.x, goal.y - ball.y) < 2 * led ? 1 : 0.25;
+  ball.x += (goal.x - ball.x) * glide;
+  ball.y += (goal.y - ball.y) * glide;
+  sphere(ball.x, ball.y, 1.9 * led, "#FFFFFF", "#8B909B", "#23252C");
+  drawLeds();
+}
+
+addEventListener("resize", fitToPage);
+fitToPage();
+Object.assign(ball, { x: -71 * view.dot - 5 * view.led, y: -9 * view.led });
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
