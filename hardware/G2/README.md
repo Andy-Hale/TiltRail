@@ -2,6 +2,8 @@
 
 The TiltRail handheld with buzzer sound. This is the final hardware: wings rev B3/B4, belly rev B5, rail module rev E4.
 
+The G2 is finished and is no longer developed. The main TiltRail is now the [E2](../E2), which adds a speaker.
+
 - Parts list: [`BOM.md`](BOM.md) to read here, or [`BOM.xlsx`](BOM.xlsx) as a spreadsheet
 - Assembly: the [G2 assembly guide](https://andy-hale.github.io/TiltRail/g2-assembly/)
 

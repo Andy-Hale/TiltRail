@@ -2,9 +2,11 @@
 
 TiltRail is a handheld electronic balance game. A steel ball rolls on two 3D-printed rails that sense its position. LEDs beside the rails and a small screen turn that into games. You hold a handle at each end and tilt the game to roll the ball.
 
-![A TiltRail G2 with its steel ball](docs/images/tiltrail-g2.jpg)
+<!-- To show a photo of the E2 here: save it as docs/images/tiltrail-e2.jpg, then delete this line and the line with the arrow below.
+![A TiltRail E2 with its steel ball](docs/images/tiltrail-e2.jpg)
+-->
 
-**Status:** The G2 (the buzzer version) is finished and fun to play. Its buzzer sound is a bit harsh, so I built the E2, which adds a speaker. From now on I'm making E2s, several of them as holiday gifts. TiltRail OS runs on both. The E2's files will be added soon.
+**Status:** The E2 is the main TiltRail. It has a speaker in a sealed box, so the games and songs sound pleasant, and it balances well in the hands. Its print files, model source and parts list are in [`hardware/E2`](hardware/E2). Its assembly guide is being revised after the latest builds and is not published yet. The earlier [G2](#g2-the-lighter-model-with-a-buzzer) uses a buzzer; it is finished and stays here, but it is no longer developed. TiltRail OS runs on both.
 
 ## Play it in your browser
 
@@ -34,29 +36,28 @@ There's no camera and no row of sensors watching the ball: the 3D-printed rails 
 | Folder | What it holds |
 |---|---|
 | [`firmware/`](firmware/TiltRailOS) | TiltRail OS: one Arduino sketch for every device, with a guide for makers, a simulator and tests |
-| [`hardware/G2/`](hardware/G2) | The G2 handheld (buzzer sound): print files, CAD and parts list |
+| [`hardware/E2/`](hardware/E2) | The E2 handheld (speaker sound): print files, model source and parts list |
+| [`hardware/G2/`](hardware/G2) | The G2 handheld (buzzer sound), the earlier model: print files, CAD and parts list |
 | [`hardware/pcb/`](hardware/pcb) | The control board: KiCad project, Gerbers and ordering guide |
 | [`docs/`](docs) | The G2 assembly guide and the version for the browser |
 
 ## Before you build
 
-A G2 is a big project. Check these first:
+An E2 is a big project. Check these first:
 
-- **A large printer that prints two materials at once.** The rail module is one print: conductive PLA rails inside an HTPLA body, on a bed of about 300 × 280 mm. Most hobby printers are 256 mm or smaller. The other parts fit on about 250 × 250 mm.
-- **A battery spot welder, or a ready-wired pack.** The guide's battery pack is spot-welded, so no soldering iron ever touches the cell. No welder? Buy a protected pack with its wires already attached and solder on an XT30 plug: see [No spot welder?](hardware/G2/README.md#no-spot-welder)
+- **A large printer that prints two materials at once.** The rail module is one print: conductive PLA rails inside a PLA or HTPLA body. The rail module, the body and the pan each need a bed of about 300 × 290 mm. Most hobby printers are 256 mm or smaller. The other parts fit on about 250 × 250 mm.
+- **A battery spot welder, or a ready-wired pack.** The battery pack is spot-welded, so no soldering iron ever touches the cell. No welder? A protected pack with its wires already attached is the other way: see [No spot welder?](hardware/G2/README.md#no-spot-welder) That pack has not been tried in an E2 yet.
 - **A board order.** JLCPCB makes and assembles the board. Delivered to Oregon in November 2026, 5 boards cost about $391 ($78 each) and 10 about $527 ($53 each). Sharing an order with friends or your makerspace saves a lot ([prices](hardware/pcb/jlcpcb/ORDERING.md#5-what-it-should-cost)).
-- **Time.** About 38 hours of printing plus the handles, and about 9 hours of hands-on work spread over at least two days, for glue to cure.
+- **Time.** About 58 hours of printing in five jobs, at slow settings, and hands-on work spread over at least two days, for glue to cure.
 - **Skills.** Soldering small wires, pressing in heat-set inserts, crimping JST connectors and spot welding.
 - **Battery care.** Build the pack on a non-flammable surface, and never charge a damaged or swollen cell.
 
-## Build a G2
+## Build an E2
 
 1. **Order the board.** Follow [`hardware/pcb/jlcpcb/ORDERING.md`](hardware/pcb/jlcpcb/ORDERING.md).
-2. **Print the parts and buy the rest.** See [`hardware/G2/README.md`](hardware/G2/README.md) and the parts list: [`BOM.md`](hardware/G2/BOM.md), or [`BOM.xlsx`](hardware/G2/BOM.xlsx) as a spreadsheet.
-3. **Assemble it.** Follow the [G2 assembly guide](https://andy-hale.github.io/TiltRail/g2-assembly/): 37 steps, each with a 3D view you can turn.
-4. **Load the firmware.** This is step 20 of the guide. The settings are below.
-
-[![The G2 assembly guide](docs/images/g2-assembly-guide.png)](https://andy-hale.github.io/TiltRail/g2-assembly/)
+2. **Print the parts and buy the rest.** See [`hardware/E2/README.md`](hardware/E2/README.md) and the parts list: [`BOM.md`](hardware/E2/BOM.md), or [`BOM.xlsx`](hardware/E2/BOM.xlsx) as a spreadsheet.
+3. **Assemble it.** The E2 assembly guide is not published yet. Until then, the [G2 assembly guide](https://andy-hale.github.io/TiltRail/g2-assembly/) shows the parts the two share: the battery pack, the rail module, the end blocks and the handles. The E2's hull, speaker and wire lengths are different.
+4. **Load the firmware.** The settings are below.
 
 ## Firmware
 
@@ -78,6 +79,20 @@ The position readings become less accurate over time, and can be recovered by cl
 ## Sending it by parcel
 
 **Settings > Device > Ship Mode** gets a TiltRail ready for a courier. It uses up the battery's extra charge with a slow light show, because lithium batteries should travel about a quarter full. From a full battery that takes about 4 hours. Then it erases your scores, names, WiFi and settings, and sleeps until somebody plugs in USB power. No bump on the way can switch it on.
+
+## G2: the lighter model with a buzzer
+
+![A TiltRail G2 with its steel ball](docs/images/tiltrail-g2.jpg)
+
+The G2 came before the E2. It plays the same games on the same board, rail module, end blocks and handles, but it has no speaker: its sound comes from the board's buzzer, which is a bit harsh. In return it is lighter, quicker to print and cheaper to build, because it has a small belly under the rails in place of the E2's deep pan and speaker box.
+
+The G2 is finished, and its files stay here, but it is no longer developed.
+
+- Print files, CAD and parts list: [`hardware/G2`](hardware/G2)
+- [G2 assembly guide](https://andy-hale.github.io/TiltRail/g2-assembly/): 37 steps, each with a 3D view you can turn
+- Firmware: set `#define DEVICE` to `DEV_G2`
+
+[![The G2 assembly guide](docs/images/g2-assembly-guide.png)](https://andy-hale.github.io/TiltRail/g2-assembly/)
 
 ## How it got here
 
