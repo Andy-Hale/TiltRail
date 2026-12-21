@@ -2,7 +2,8 @@
 
 | Folder | What it holds |
 |---|---|
-| [`G2/`](G2) | The G2 handheld: files to print, CAD and the parts list |
+| [`E2/`](E2) | The E2 handheld (speaker sound), the main TiltRail: files to print, model source and the parts list |
+| [`G2/`](G2) | The G2 handheld (buzzer sound), the earlier model: files to print, CAD and the parts list |
 | [`pcb/`](pcb) | The control board, used by every TiltRail device |
 
 ## License
