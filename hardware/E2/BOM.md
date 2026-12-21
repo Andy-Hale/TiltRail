@@ -17,7 +17,7 @@ The E2 assembly guide is being revised after the latest builds and is not publis
 | End block, tail (+X) | 1 | `E2_end_block_tail_+X.stl` | Tree supports; support blocker on the tee-nut recess | C |
 | Handle hub + neck | 2 | `E2_handle_hub_neck.stl` | Print two the same. 0.12 mm layers over the hub | D |
 | Ergo grip | 2 | `E2_handle_grip_ergo.stl` | Oval swell and a 10 degree bend. Glued onto the hub + neck, with the bend pointing away from the end block | D |
-| Knob | 2 | `E2_handle_knob.stl` | Cap down | D |
+| Knob | 2 | `E2_handle_knob.stl` | Cap down | B |
 | Rail module (body + rails) | 1 | `rail-module/E2_rail_module_45_body.stl`<br>`rail-module/E2_rail_module_45_rails_conductive.stl` | Two materials in one print. The 26.5 or 55.5 degree module also fits | E |
 | Foam ring cutting guides (a tool) | 1 set | `E2_foam_ring_guide_A_outer.stl`<br>`E2_foam_ring_guide_B_inner.stl` | Not part of the device: one set cuts every speaker seal ring. About 26 g | on its own |
 
@@ -28,9 +28,9 @@ The E2 comes with grip handles and the ergo grip. Every other handle style in [`
 | Job | On the plate | Filament | g | Time |
 |---|---|---|---|---|
 | A | Pan | Black PLA | 242 | 13 h 56 min |
-| B | Body, box lid, grille, OLED bezel | Black PLA | 220 | 16 h 32 min |
+| B | Body, box lid, grille, OLED bezel, 2 knobs | Black PLA | 220 | 16 h 32 min |
 | C | Both end blocks | Black PLA | 74 | 7 h 18 min |
-| D | Handles: 2 hub + neck, 2 ergo grips, 2 knobs | Marine Dream HTPLA | 117 | 7 h 10 min |
+| D | Handles: 2 hub + neck, 2 ergo grips | Marine Dream HTPLA | 117 | 7 h 10 min |
 | E | Rail module | Marine Dream HTPLA 169 g + conductive PLA 13 g | 182 | 12 h 57 min |
 | | **All five** | | **835** | **57 h 53 min** |
 
@@ -40,8 +40,8 @@ These are slicer figures from the builder's own prints on a Bambu H2D, at slow s
 
 | Part | Qty | Spec or file | Note | Where to get it |
 |---|---|---|---|---|
-| PLA filament, main color | 536 g | Proto-pasta Premium Basic PLA, 1.75 mm. As built: Black | Pan, body, box lid, grille, OLED bezel, end blocks (jobs A, B, C) | [Proto-pasta](https://proto-pasta.com/products/back-to-basics-black-4043d-pla) |
-| HTPLA filament, second color | 286 g | Proto-pasta HTPLA, 1.75 mm. As built: Marine Dream Blue Multicolor | Rail module body 169 g, handles 117 g (jobs D, E) | [Proto-pasta](https://proto-pasta.com/products/marine-dream-blue-multicolor-htpla) |
+| PLA filament, main color | 536 g | Proto-pasta Premium Basic PLA, 1.75 mm. As built: Black | Pan, body, box lid, grille, OLED bezel, knobs, end blocks (jobs A, B, C) | [Proto-pasta](https://proto-pasta.com/products/back-to-basics-black-4043d-pla) |
+| HTPLA filament, second color | 286 g | Proto-pasta HTPLA, 1.75 mm. As built: Marine Dream Blue Multicolor | Rail module body 169 g, handle hubs and grips 117 g (jobs D, E) | [Proto-pasta](https://proto-pasta.com/products/marine-dream-blue-multicolor-htpla) |
 | Conductive PLA filament | 13 g | Proto-pasta Electrically Conductive Composite PLA, 1.75 mm | The two rails of one rail module (job E) | [Proto-pasta](https://proto-pasta.com/products/conductive-pla?variant=1265211476) |
 
 ## Bought parts

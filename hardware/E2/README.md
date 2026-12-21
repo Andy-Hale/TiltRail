@@ -23,7 +23,7 @@ The body, pan, box lid and grille were modeled as meshes in Python, so there is 
 Printed on a Bambu H2D with 0.4 mm nozzles.
 
 - **Bed size:** the body, the pan and the rail module each need a bed of about 300 × 290 mm. The body is 340 mm long, so its file is already turned 44° to lie across the bed. The other parts fit on about 250 × 250 mm.
-- **Material:** PLA or HTPLA. As built: Proto-pasta Premium Basic PLA in black for the body, pan, box lid, grille, OLED bezel and end blocks, and Proto-pasta Marine Dream HTPLA for the rail module and handles. The rails are Proto-pasta conductive PLA.
+- **Material:** PLA or HTPLA. As built: Proto-pasta Premium Basic PLA in black for the body, pan, box lid, grille, OLED bezel, end blocks and knobs, and Proto-pasta Marine Dream HTPLA for the rail module and the handles' hubs and grips. The rails are Proto-pasta conductive PLA.
 - **Settings:** 0.2 mm layers, 5 walls, 4 top and 4 bottom layers, 15 % gyroid infill, elephant-foot compensation 0.1 mm.
 - **Time:** about 58 hours in five print jobs, at slow settings. The [parts list](BOM.md#print-jobs-as-built) has each job.
 - **Supports:** off, except for the body, the end blocks and the rail module.
