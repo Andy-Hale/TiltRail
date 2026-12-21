@@ -6,7 +6,7 @@ TiltRail is a handheld electronic balance game. A steel ball rolls on two 3D-pri
 ![A TiltRail E2 with its steel ball](docs/images/tiltrail-e2.jpg)
 -->
 
-**Status:** The E2 is the main TiltRail. It has a speaker in a sealed box, so the games and songs sound pleasant, and it balances well in the hands. Its print files, model source and parts list are in [`hardware/E2`](hardware/E2). Its assembly guide is being revised after the latest builds and is not published yet. The earlier [G2](#g2-the-lighter-model-with-a-buzzer) uses a buzzer; it is finished and stays here, but it is no longer developed. TiltRail OS runs on both.
+**Status:** The TiltRail E2 hardware has been released and is the best way to experience TiltRail. It adds a speaker in a sealed box for much improved audio. Its print files, model source and parts list are in [`hardware/E2`](hardware/E2). Its assembly guide is being revised after the latest builds and is not published yet. The earlier [G2](#g2-the-lighter-model-with-a-buzzer) uses a buzzer; it is finished and stays here, but it is no longer developed. TiltRail OS runs on both.
 
 ## Play it in your browser
 
@@ -74,9 +74,13 @@ Would you like to change something, or add a game of your own? The [guide for ma
 
 ## Cleaning
 
-The position readings become less accurate over time, and can be recovered by cleaning the ball and rails with alcohol. It seems likely that a thin film of plastic is forming on the ball by transferring from the rails during gameplay. Wipe the ball and rails with isopropyl alcohol now and then. **Settings > Tools > Rail Check** tests the rails and tells you when they need wiping.
+Increased contact resistance between the ball and rails will cause the ball position detection to drift.  It can be recovered by cleaning the ball and rails with alcohol. There are two causes of increased contact resistance: Gameplay (rail friction) and environmental (mostly oil transferred from skin via the ball). Wipe the ball and rails with isopropyl alcohol every 15-30 minutes of gameplay, or when ball position detection is affecting gameplay. **Settings > Tools > Rail Check** tests the rails and tells you when they need wiping.
 
-## Sending it by parcel
+## Next Development Work
+
+The focus is on improved ball position detection over time. Proposed tests include adjusting layer height of the conductive filament rails during FDM printing, adding a resistor to the pickup rail to reduce the contact resistance component of the overall position signal, and testing graphene based conductive rail material ().
+
+## Sending TiltRail by parcel
 
 **Settings > Device > Ship Mode** gets a TiltRail ready for a courier. It uses up the battery's extra charge with a slow light show, because lithium batteries should travel about a quarter full. From a full battery that takes about 4 hours. Then it erases your scores, names, WiFi and settings, and sleeps until somebody plugs in USB power. No bump on the way can switch it on.
 
