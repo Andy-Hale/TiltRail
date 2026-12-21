@@ -112,10 +112,9 @@ No spot welder? The [G2 folder](../G2/README.md#no-spot-welder) names a bought, 
 | Part | Qty | Spec or file | Note | Where to get it |
 |---|---|---|---|---|
 | Closed-cell foam sheet, 1/16 in, adhesive back | 1 roll | Neoprene, soft. The pocket is drawn for foam that measures about 1.35 mm, as this roll does | Speaker seal: one 48.4 x 53 mm ring, cut with the printed guides. A 60 x 60 mm piece for each ring | [Amazon: AMGSH neoprene foam with adhesive, 1/16 in x 12 in x 59 in](https://www.amazon.com/dp/B0GL229N62) |
-| CA glue (super glue), gel | 1 pack | Ordinary gel type | Box lid to pan; bolt heads into knobs, grips onto hubs; small dots under each LED strip. Apply it with care, and let a fan blow over the joint while it sets: that keeps the white haze off the parts | [Amazon: WOUSEDO super glue gel, 12 x 3 g](https://www.amazon.com/dp/B0F6XZFXDB) |
+| CA glue (super glue), gel | 1 pack | Ordinary gel type | Box lid to pan; bolt heads into knobs, grips onto hubs; small dots under each LED strip. Keep it out of the lid's 6 screw holes. Let a fan blow over the joint while it sets: that keeps the white haze off the parts | [Amazon: WOUSEDO super glue gel, 12 x 3 g](https://www.amazon.com/dp/B0F6XZFXDB) |
 | Hot-glue stick | 1 |  | A dab where the strip tails leave each face slot, and round the speaker lead where it passes the bulkhead | [Amazon: Surebonder mini glue sticks, 4 in, 25 pack](https://www.amazon.com/dp/B0000BYD4Y) · [spec](https://surebonder.com/products/dt-25-mini-size-4-clear-hot-glue-stick-dual-temperature-25-pack) |
 | Soft foam tape, 1-1.5 mm | 1 roll | Must squash easily | A strip under the cell and a piece on its free end; a square under each capacitor | [Amazon: Tatuo double-sided foam tape, 1/2 in x 50 ft, 2 rolls](https://www.amazon.com/dp/B07DWX1NN9) |
-| Grease | 1 tube |  | A trace on the threads of the 6 clamp screws while the box lid's glue sets, so that the glue does not lock them in |  |
 | Masking tape | 1 roll |  | Holds the tee nuts in; labels for the leads |  |
 | Solder, rosin core | 1 roll | For electronics, 0.6 to 0.8 mm | Every solder joint: the leads, the LED strips, the speaker lugs and the battery pack |  |
 | No-clean flux (pen or paste) | 1 |  | Battery pack: the strip and lead solder joints | [Amazon: Outus no-clean flux pens, 3 pcs](https://www.amazon.com/dp/B0953NGKXR) |
