@@ -130,4 +130,5 @@ Instead of every battery pack part above. How to fit the plug: [No spot welder?]
 | Soft foam tape, 1-1.5 mm | 1 roll | Must squash easily | 2 cell pads, 2 squares under the capacitors, the gap at the cell's end without the lead | [Amazon: Tatuo double-sided foam tape, 1/2 in x 50 ft, 2 rolls](https://www.amazon.com/dp/B07DWX1NN9) |
 | CA glue (super glue), gel | 1 pack | Ordinary gel type | Handles: bolt heads into knobs or caps, grips onto hubs. Small dots under each LED strip. Let a fan blow over the joint while it sets: that keeps the white haze off the parts | [Amazon: WOUSEDO super glue gel, 12 x 3 g](https://www.amazon.com/dp/B0F6XZFXDB) |
 | Masking tape | 1 roll |  | Holds the tee nuts in; labels for the leads |  |
+| Solder, rosin core | 1 roll | For electronics, 0.6 to 0.8 mm | Every solder joint: the leads, the LED strips and the battery pack |  |
 | No-clean flux (pen or paste) | 1 |  | Battery pack: the strip and lead solder joints | [Amazon: Outus no-clean flux pens, 3 pcs](https://www.amazon.com/dp/B0953NGKXR) |

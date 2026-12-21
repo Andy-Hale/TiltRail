@@ -117,4 +117,5 @@ No spot welder? The [G2 folder](../G2/README.md#no-spot-welder) names a bought, 
 | Soft foam tape, 1-1.5 mm | 1 roll | Must squash easily | A strip under the cell and a piece on its free end; a square under each capacitor | [Amazon: Tatuo double-sided foam tape, 1/2 in x 50 ft, 2 rolls](https://www.amazon.com/dp/B07DWX1NN9) |
 | Grease | 1 tube |  | A trace on the threads of the 6 clamp screws while the box lid's glue sets, so that the glue does not lock them in |  |
 | Masking tape | 1 roll |  | Holds the tee nuts in; labels for the leads |  |
+| Solder, rosin core | 1 roll | For electronics, 0.6 to 0.8 mm | Every solder joint: the leads, the LED strips, the speaker lugs and the battery pack |  |
 | No-clean flux (pen or paste) | 1 |  | Battery pack: the strip and lead solder joints | [Amazon: Outus no-clean flux pens, 3 pcs](https://www.amazon.com/dp/B0953NGKXR) |
