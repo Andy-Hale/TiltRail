@@ -10,9 +10,9 @@ TiltRail is a handheld electronic balance game. A steel ball rolls on two 3D-pri
 
 ## Play it in your browser
 
-[![TiltRail in the browser, playing Lumen Chase](docs/images/play.jpg)](https://andy-hale.github.io/TiltRail/play/)
+[![TiltRail in the browser: two hands hold it in the air and tilt it, playing Lumen Chase](docs/images/play.jpg)](https://andy-hale.github.io/TiltRail/play/)
 
-**[Try it here](https://andy-hale.github.io/TiltRail/play/)**, with nothing to install. The page runs the real firmware, with its lights and sounds. You tilt the rails and lift the ball.
+**[Try it here](https://andy-hale.github.io/TiltRail/play/)**, with nothing to install. The page runs the real firmware, with its lights and sounds. Lift TiltRail with both hands to wake it, then tilt it in the air to roll the ball.
 
 ## What makes TiltRail special?
 
@@ -110,6 +110,7 @@ The G2 is finished, and its files stay here, but it is no longer developed.
 - Interface sounds on speaker devices: the "Zen" set of [UI SFX](https://uisfx.com), public domain (CC0).
 - The text on the display is drawn by [U8g2](https://github.com/olikraus/u8g2) (BSD).
 - The 3D view in the assembly guide uses [three.js](https://threejs.org) (MIT).
+- The hands in the browser version are a model from [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles) (MIT).
 
 ## License
 

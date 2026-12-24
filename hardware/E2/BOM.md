@@ -17,7 +17,7 @@ The E2 assembly guide is being revised after the latest builds and is not publis
 | End block, tail (+X) | 1 | `E2_end_block_tail_+X.stl` | Tree supports; support blocker on the tee-nut recess | C |
 | Handle hub + neck | 2 | `E2_handle_hub_neck.stl` | Print two the same. 0.12 mm layers over the hub | D |
 | Ergo grip | 2 | `E2_handle_grip_ergo.stl` | Oval swell and a 10 degree bend. Glued onto the hub + neck, with the bend pointing away from the end block | D |
-| Knob | 2 | `E2_handle_knob.stl` | Cap down | D |
+| Knob | 2 | `E2_handle_knob.stl` | Cap down | B |
 | Rail module (body + rails) | 1 | `rail-module/E2_rail_module_45_body.stl`<br>`rail-module/E2_rail_module_45_rails_conductive.stl` | Two materials in one print. The 26.5 or 55.5 degree module also fits | E |
 | Foam ring cutting guides (a tool) | 1 set | `E2_foam_ring_guide_A_outer.stl`<br>`E2_foam_ring_guide_B_inner.stl` | Not part of the device: one set cuts every speaker seal ring. About 26 g | on its own |
 
@@ -28,9 +28,9 @@ The E2 comes with grip handles and the ergo grip. Every other handle style in [`
 | Job | On the plate | Filament | g | Time |
 |---|---|---|---|---|
 | A | Pan | Black PLA | 242 | 13 h 56 min |
-| B | Body, box lid, grille, OLED bezel | Black PLA | 220 | 16 h 32 min |
+| B | Body, box lid, grille, OLED bezel, 2 knobs | Black PLA | 220 | 16 h 32 min |
 | C | Both end blocks | Black PLA | 74 | 7 h 18 min |
-| D | Handles: 2 hub + neck, 2 ergo grips, 2 knobs | Marine Dream HTPLA | 117 | 7 h 10 min |
+| D | Handles: 2 hub + neck, 2 ergo grips | Marine Dream HTPLA | 117 | 7 h 10 min |
 | E | Rail module | Marine Dream HTPLA 169 g + conductive PLA 13 g | 182 | 12 h 57 min |
 | | **All five** | | **835** | **57 h 53 min** |
 
@@ -40,8 +40,8 @@ These are slicer figures from the builder's own prints on a Bambu H2D, at slow s
 
 | Part | Qty | Spec or file | Note | Where to get it |
 |---|---|---|---|---|
-| PLA filament, main color | 536 g | Proto-pasta Premium Basic PLA, 1.75 mm. As built: Black | Pan, body, box lid, grille, OLED bezel, end blocks (jobs A, B, C) | [Proto-pasta](https://proto-pasta.com/products/back-to-basics-black-4043d-pla) |
-| HTPLA filament, second color | 286 g | Proto-pasta HTPLA, 1.75 mm. As built: Marine Dream Blue Multicolor | Rail module body 169 g, handles 117 g (jobs D, E) | [Proto-pasta](https://proto-pasta.com/products/marine-dream-blue-multicolor-htpla) |
+| PLA filament, main color | 536 g | Proto-pasta Premium Basic PLA, 1.75 mm. As built: Black | Pan, body, box lid, grille, OLED bezel, knobs, end blocks (jobs A, B, C) | [Proto-pasta](https://proto-pasta.com/products/back-to-basics-black-4043d-pla) |
+| HTPLA filament, second color | 286 g | Proto-pasta HTPLA, 1.75 mm. As built: Marine Dream Blue Multicolor | Rail module body 169 g, handle hubs and grips 117 g (jobs D, E) | [Proto-pasta](https://proto-pasta.com/products/marine-dream-blue-multicolor-htpla) |
 | Conductive PLA filament | 13 g | Proto-pasta Electrically Conductive Composite PLA, 1.75 mm | The two rails of one rail module (job E) | [Proto-pasta](https://proto-pasta.com/products/conductive-pla?variant=1265211476) |
 
 ## Bought parts
@@ -112,11 +112,9 @@ No spot welder? The [G2 folder](../G2/README.md#no-spot-welder) names a bought, 
 | Part | Qty | Spec or file | Note | Where to get it |
 |---|---|---|---|---|
 | Closed-cell foam sheet, 1/16 in, adhesive back | 1 roll | Neoprene, soft. The pocket is drawn for foam that measures about 1.35 mm, as this roll does | Speaker seal: one 48.4 x 53 mm ring, cut with the printed guides. A 60 x 60 mm piece for each ring | [Amazon: AMGSH neoprene foam with adhesive, 1/16 in x 12 in x 59 in](https://www.amazon.com/dp/B0GL229N62) |
-| CA glue (super glue), gel | 1 pack | Ordinary gel type | Box lid to pan. Apply it with care, and let a fan blow over the joint while it sets: that keeps the white haze off the parts | [Amazon: WOUSEDO super glue gel, 12 x 3 g](https://www.amazon.com/dp/B0F6XZFXDB) |
+| CA glue (super glue), gel | 1 pack | Ordinary gel type | Box lid to pan; bolt heads into knobs, grips onto hubs; small dots under each LED strip. Keep it out of the lid's 6 screw holes. Let a fan blow over the joint while it sets: that keeps the white haze off the parts | [Amazon: WOUSEDO super glue gel, 12 x 3 g](https://www.amazon.com/dp/B0F6XZFXDB) |
 | Hot-glue stick | 1 |  | A dab where the strip tails leave each face slot, and round the speaker lead where it passes the bulkhead | [Amazon: Surebonder mini glue sticks, 4 in, 25 pack](https://www.amazon.com/dp/B0000BYD4Y) · [spec](https://surebonder.com/products/dt-25-mini-size-4-clear-hot-glue-stick-dual-temperature-25-pack) |
 | Soft foam tape, 1-1.5 mm | 1 roll | Must squash easily | A strip under the cell and a piece on its free end; a square under each capacitor | [Amazon: Tatuo double-sided foam tape, 1/2 in x 50 ft, 2 rolls](https://www.amazon.com/dp/B07DWX1NN9) |
-| 2-part epoxy | 1 pack |  | Handles: bolt heads into knobs, grips onto hubs | [Amazon: Gorilla 2 Part Epoxy, 5 minute, 0.85 oz](https://www.amazon.com/dp/B001Z3C3AG) · [spec](https://gorillatough.com/product/gorilla-epoxy) |
-| Grease | 1 tube |  | M6 bolt thread and under its head |  |
-| DAP RapidFuse (all-purpose adhesive) | 1 bottle |  | Small dots under each LED strip | [Amazon: DAP RapidFuse, 2 tubes of 3 g](https://www.amazon.com/dp/B06XRL25KW) · [spec](https://www.dap.com/products-projects/product-categories/adhesives/glues-epoxies/rapidfuse-all-purpose/) |
 | Masking tape | 1 roll |  | Holds the tee nuts in; labels for the leads |  |
+| Solder, rosin core | 1 roll | For electronics, 0.6 to 0.8 mm | Every solder joint: the leads, the LED strips, the speaker lugs and the battery pack |  |
 | No-clean flux (pen or paste) | 1 |  | Battery pack: the strip and lead solder joints | [Amazon: Outus no-clean flux pens, 3 pcs](https://www.amazon.com/dp/B0953NGKXR) |

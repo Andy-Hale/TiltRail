@@ -23,7 +23,7 @@ The body, pan, box lid and grille were modeled as meshes in Python, so there is 
 Printed on a Bambu H2D with 0.4 mm nozzles.
 
 - **Bed size:** the body, the pan and the rail module each need a bed of about 300 × 290 mm. The body is 340 mm long, so its file is already turned 44° to lie across the bed. The other parts fit on about 250 × 250 mm.
-- **Material:** PLA or HTPLA. As built: Proto-pasta Premium Basic PLA in black for the body, pan, box lid, grille, OLED bezel and end blocks, and Proto-pasta Marine Dream HTPLA for the rail module and handles. The rails are Proto-pasta conductive PLA.
+- **Material:** PLA or HTPLA. As built: Proto-pasta Premium Basic PLA in black for the body, pan, box lid, grille, OLED bezel, end blocks and knobs, and Proto-pasta Marine Dream HTPLA for the rail module and the handles' hubs and grips. The rails are Proto-pasta conductive PLA.
 - **Settings:** 0.2 mm layers, 5 walls, 4 top and 4 bottom layers, 15 % gyroid infill, elephant-foot compensation 0.1 mm.
 - **Time:** about 58 hours in five print jobs, at slow settings. The [parts list](BOM.md#print-jobs-as-built) has each job.
 - **Supports:** off, except for the body, the end blocks and the rail module.
@@ -60,7 +60,7 @@ Paint these supports, or use automatic supports with "On build plate only" and a
 - **End-block screws:** the four M3×14 button-head screws that hold the end blocks to the body need heads 5.6 mm across or less. Measure them. If yours are wider, use M3 socket-head screws there.
 - **Speaker:** check each Gikfun EK1725 before use; the [parts list](BOM.md#bought-parts) gives the two sizes to measure.
 - **Speaker seal:** a ring of 1/16 in closed-cell foam, 48.4 mm inside and 53.0 mm outside, cut with the two printed guides. The pan's pocket is drawn for foam that measures about 1.35 mm thick.
-- **Box lid:** glued to the pan with CA glue. Let a fan blow over the joint while the glue sets, so that no white haze settles on the parts.
+- **Box lid:** glued to the pan with CA glue, and clamped by six screws for 10 minutes. Keep glue out of the six screw holes: CA glue in a thread can lock a screw in. Let a fan blow over the joint while the glue sets, so that no white haze settles on the parts.
 - **USB-C:** the window in the pan is 11.0 × 5.4 mm.
 - **Firmware:** TiltRail OS with `#define DEVICE DEV_E2`. See the [main README](../../README.md#firmware).
 

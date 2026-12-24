@@ -11,6 +11,6 @@ CC=emcc AR=emar ../tests/sim/u8g2.sh build
 em++ -std=gnu++17 -O3 -w -fno-exceptions -DDEVICE=DEV_E2 -I ../tests/sim/mock -I "$U8G2/src/clib" web.cpp build/libu8g2.a \
   -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=262144 -sALLOW_MEMORY_GROWTH -sFILESYSTEM=0 \
   -sMODULARIZE -sEXPORT_NAME=createTiltRail -sENVIRONMENT=web -sSINGLE_FILE -o "$OUT/tiltrail.js"
-cp index.html "$OUT/"
+cp index.html pictures/*.webp pictures/hand-license.txt "$OUT/"
 cp "$U8G2/LICENSE" "$OUT/U8g2-license.txt"
 ls -l "$OUT"
