@@ -110,6 +110,8 @@ If you change the points, the length or a song of an existing game, leave **Scor
 
 `web/build.sh` compiles the sketch for the browser and puts the page into `docs/play`. It needs [Emscripten](https://emscripten.org), the U8g2 library and python3.
 
+The pictures of the E2 and the hands are in `web/pictures`. `draw.py` there makes them from the 3D files, in the colors you choose.
+
 ### Release updates of your own
 
 A device installs an update only if its signature fits the key in `internet.h`. To release your own version, make a pair of keys in this folder:
