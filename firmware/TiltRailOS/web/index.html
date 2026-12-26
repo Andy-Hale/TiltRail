@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!-- The playable TiltRail. It runs the real firmware (tiltrail.js, built from web.cpp). This page draws
-     the device, plays its sounds and has the controls. https://github.com/Andy-Hale/TiltRail -->
+     the device and the hands that hold it, plays its sounds and has the controls.
+     https://github.com/Andy-Hale/TiltRail -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -12,7 +13,7 @@
   :root {
     --paper: #F3F2F6; --surface: #FFFFFF; --line: #C4BED2;
     --ink: #16141C; --ink-2: #514C60; --amber: #B5661A; --on-amber: #FFFFFF;
-    --stage: #101218; --stage-ink: #E9EAF0; --stage-ink-2: #A7ABBA; --stage-amber: #F0A247;
+    --stage-ink: #E9EAF0; --stage-amber: #F0A247;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
@@ -32,13 +33,15 @@
   h1 { font-size: 20px; letter-spacing: -0.02em; margin: 0; }
   header p { margin: 0; flex: 1 1 320px; color: var(--ink-2); }
 
-  .stage { position: relative; background: var(--stage); color: var(--stage-ink); }
-  canvas { display: block; margin: 0 auto; width: 100%; max-width: 1100px; touch-action: none; cursor: grab; }
+  /* a table top, with the light on its middle */
+  .stage { position: relative; background: #2B313C radial-gradient(75% 95% at 50% 62%, #8791A3, #667083 40%, #2B313C); color: var(--stage-ink); }
+  canvas { display: block; width: 100%; touch-action: none; cursor: grab; }
   .cover {
-    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 10px; padding: 0 20px; text-align: center; background: rgb(16 18 24 / 0.66);
+    position: absolute; inset: 0 0 auto; display: flex; flex-direction: column; align-items: center;
+    gap: 10px; padding: 24px 20px 0; text-align: center; pointer-events: none;
   }
-  .cover p { margin: 0; }
+  .cover p { margin: 0; text-shadow: 0 1px 3px rgb(0 0 0 / 0.5); }
+  .cover button { pointer-events: auto; }
 
   button {
     min-height: 48px; padding: 0 22px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer;
@@ -84,10 +87,10 @@
 </header>
 
 <div class="stage">
-  <canvas id="picture" role="img" aria-label="The TiltRail: rails with a steel ball, a strip of 43 lights and a small display"></canvas>
+  <canvas id="picture" role="img" aria-label="A TiltRail E2. Two hands lift it off the table and tilt it. It has rails with a steel ball, a strip of 43 lights and a small display"></canvas>
   <div class="cover" id="cover">
-    <button class="next" id="start">Switch it on</button>
-    <p id="message">It makes sounds.</p>
+    <button class="next" id="lift">Lift it to wake it up</button>
+    <p id="message">TiltRail sleeps until you pick it up. It makes sounds.</p>
   </div>
 </div>
 
@@ -106,15 +109,16 @@
   <section>
     <h2>How to play</h2>
     <ul>
-      <li>Put the ball on the rails, then tilt them to roll it.</li>
+      <li>Pick TiltRail up with both hands. That wakes it.</li>
+      <li>Put the ball on the rails. Hold TiltRail in the air and tilt it to roll the ball.</li>
       <li>To pick something, roll the ball there and hold it still for 3 seconds.</li>
       <li>To leave a game, lift the ball.</li>
     </ul>
-    <p>Keys: <kbd>←</kbd> <kbd>→</kbd> tilt, <kbd>space</kbd> lifts the ball and puts it back. Or grab the rails in the picture.</p>
+    <p>Keys: <kbd>←</kbd> <kbd>→</kbd> tilt, <kbd>space</kbd> lifts the ball and puts it back. Or drag the hands in the picture up and down.</p>
   </section>
   <section>
     <h2>What's real</h2>
-    <p>The games, the lights, the display and the sounds come from TiltRail's own firmware, built for your browser. The ball and the rails are simulated, and the display is drawn larger than it is. WiFi and the online leaderboard need a real TiltRail. <a href="https://github.com/olikraus/u8g2">U8g2</a> draws the letters (<a href="U8g2-license.txt">license</a>).</p>
+    <p>The games, the lights, the display and the sounds come from TiltRail's own firmware, built for your browser. The picture is made from the E2's own 3D files. The ball and the rails are simulated, and the panel above the device shows its small display enlarged. WiFi and the online leaderboard need a real TiltRail. <a href="https://github.com/olikraus/u8g2">U8g2</a> draws the letters (<a href="U8g2-license.txt">license</a>). The hands are a model from <a href="https://github.com/immersive-web/webxr-input-profiles">WebXR Input Profiles</a> (<a href="hand-license.txt">license</a>).</p>
     <p>Your best scores stay in this browser. <button class="plain" id="reset">Erase them and start over</button></p>
   </section>
 </div>
@@ -133,7 +137,7 @@ let keyTilt = 0;
 function setTilt(degrees) {
   player.tilt = clamp(degrees, -MOST_TILT, MOST_TILT);
   $("degrees").textContent = player.tilt.toFixed(1) + "°";
-  if (degrees) wakeUp(BY_MOTION);
+  if (degrees) pickUp();
 }
 // The slider is finest in the middle.
 const fromSlider = value => Math.sign(value) * Math.abs(value) ** 1.5 * MOST_TILT;
@@ -143,28 +147,52 @@ function setBall(on, place = player.dropAt) {
   player.ballOn = on;
   player.dropAt = clamp(place, 0, LEDS - 1);
   $("ball").textContent = on ? "Lift the ball" : "Put the ball on";
-  $("ball").classList.toggle("next", !on && !!device);
-  wakeUp(BY_MOTION);
+  $("ball").classList.toggle("next", !on && device === "on");
+}
+function moveBall() {                                      // on the rails, or off
+  setBall(!player.ballOn);
+  pickUp();
 }
 function setUsb(on) {
   player.usb = on;
   $("usb").textContent = on ? "Unplug USB" : "Plug in USB";
-  if (on) wakeUp(BY_USB);
+  if (on && device !== "on") switchOn(BY_USB);
+}
+
+// The hands. They come from the player's side, close around the handles and lift the device off the table.
+// That movement wakes it, as on a real one. When it falls asleep, they put it down again.
+const hands = { at: 0, goal: 0 };                          // 0: they're away. 1: they hold it in the air
+const REACHED = 0.4, CLOSED = 0.58, OFF_THE_TABLE = 0.64, LIFT_MS = 1500;
+const noAnimation = matchMedia("(prefers-reduced-motion: reduce)");
+const phase = (from, to) => { const t = clamp((hands.at - from) / (to - from), 0, 1); return t * t * (3 - 2 * t); };
+const lifted = () => phase(CLOSED, 1);
+
+function pickUp() {
+  if (device === "needs USB") return;                      // (a movement doesn't wake it)
+  hands.goal = 1;
+  if (document.activeElement === $("lift")) $("ball").focus();
+  $("cover").hidden = true;
+}
+function moveHands(ms) {
+  const step = noAnimation.matches ? 1 : ms / LIFT_MS;
+  hands.at += clamp(hands.goal - hands.at, -step, step);
+  if (hands.goal && hands.at > OFF_THE_TABLE && device === "asleep") switchOn(BY_MOTION);
 }
 
 $("tilt").addEventListener("input", event => setTilt(fromSlider(+event.target.value)));
 for (const letGo of ["pointerup", "pointercancel", "change"]) {
   $("tilt").addEventListener(letGo, () => { setTilt(0); $("tilt").value = 0; });
 }
-$("ball").addEventListener("click", () => setBall(!player.ballOn));
+$("lift").addEventListener("click", pickUp);
+$("ball").addEventListener("click", moveBall);
 $("usb").addEventListener("click", () => setUsb(!player.usb));
 
 addEventListener("keydown", event => {
   if (event.key in keys) {
     keys[event.key] = true;
-    wakeUp(BY_MOTION);
+    pickUp();
   } else if (event.key === " " && !event.repeat && !event.target.closest("button, a")) {
-    setBall(!player.ballOn);
+    moveBall();
   } else return;
   event.preventDefault();
 });
@@ -179,27 +207,31 @@ function tiltWithKeys(ms) {
   $("tilt").value = toSlider(keyTilt);
 }
 
-// In the picture: touch the ball to lift it, touch the rails to put it on, or grab them and turn.
+// In the picture: touch the device on the table to lift it. Touch the ball to take it off, touch the rails to
+// put it on. Or grab the device or a hand and pull it up or down.
 let grabbed = null;
-function onRails(event) {                                  // where a touch is, from the middle of the rails
-  const box = canvas.getBoundingClientRect();
-  const x = event.clientX - box.left - view.x, y = event.clientY - box.top - view.y;
-  const turn = -shownTilt * Math.PI / 180;
-  return { x: x * Math.cos(turn) - y * Math.sin(turn), y: x * Math.sin(turn) + y * Math.cos(turn), screenY: y };
+function touched(event) {                                  // in mm on the device, and in pixels on the page
+  const box = canvas.getBoundingClientRect(), { x, y, turn, size } = place();
+  const page = { x: event.clientX - box.left, y: event.clientY - box.top };
+  const right = (page.x - x) / size, down = (page.y - y) / size;
+  return { x: right * Math.cos(turn) + down * Math.sin(turn), y: down * Math.cos(turn) - right * Math.sin(turn), page };
 }
 const canvas = $("picture");
 canvas.addEventListener("pointerdown", event => {
-  const at = onRails(event), led = at.x / view.led + 21;
-  const reach = Math.max(2.5 * view.led, 22);
-  if (player.ballOn && Math.hypot(at.x - (ballAt - 21) * view.led, at.y) < reach) return setBall(false, ballAt);
-  if (!player.ballOn && Math.abs(at.y) < reach && led > -1 && led < LEDS) return setBall(true, led);
+  if (!hands.goal) return pickUp();
+  const at = touched(event), led = at.x / BALL.step + 21, onTable = ballOnTable();
+  const reach = Math.max(1.3 * BALL.radius, 22 / view.mm);
+  const near = (x, y, there) => Math.hypot(there.x - x, there.y - y) < reach;
+  if (player.ballOn && near((ballAt - 21) * BALL.step, BALL.y, at)) return setBall(false, ballAt);
+  if (!player.ballOn && Math.abs(at.y - BALL.y) < reach && led > -1 && led < LEDS) return setBall(true, led);
+  if (!player.ballOn && Math.hypot(at.page.x - onTable.x, at.page.y - onTable.y) < reach * view.mm) return setBall(true);
   grabbed = at;
   canvas.setPointerCapture(event.pointerId);
 });
 canvas.addEventListener("pointermove", event => {
   if (!grabbed) return;
-  const lever = Math.max(Math.abs(grabbed.x), 10 * view.led);
-  const pulled = (onRails(event).screenY - grabbed.screenY) * Math.sign(grabbed.x);
+  const lever = Math.max(Math.abs(grabbed.x), 70) * view.mm;
+  const pulled = (touched(event).page.y - grabbed.page.y) * Math.sign(grabbed.x);
   setTilt(Math.atan2(pulled, lever) * 180 / Math.PI);
   $("tilt").value = toSlider(player.tilt);
 });
@@ -213,7 +245,7 @@ for (const letGo of ["pointerup", "pointercancel"]) {
 
 // ---- the device ----
 const DARK = { dots: new Uint8Array(128 * 64), contrast: 0, strip: new Uint8Array(LEDS * 3) };
-let device = null;                                         // null: switched off. Or "on", "asleep", "needs USB"
+let device = "asleep";                                     // or "on", or "needs USB": then a movement doesn't wake it
 let shown = DARK, shownTilt = 0, ballAt = 21;
 let goOn = null;                                           // lets the firmware run until the next picture is due
 
@@ -244,23 +276,22 @@ function switchOn(wokenBy) {
     ended(asleep, motionWakes) {
       mine = false;
       shown = DARK;
-      device = !asleep ? null : motionWakes ? "asleep" : "needs USB";
-      $("cover").hidden = !asleep;
-      $("start").hidden = true;
-      $("message").textContent = motionWakes ? "It fell asleep. Tilt it to wake it up." : "It's switched off. Only USB power wakes it.";
-      if (!motionWakes && asleep) $("usb").hidden = false;
-      if (!asleep) setTimeout(switchOn, 300, FRESH);
+      if (!asleep) return void setTimeout(switchOn, 300, FRESH);
+      device = motionWakes ? "asleep" : "needs USB";
+      hands.goal = 0;
+      setBall(player.ballOn);
+      $("cover").hidden = false;
+      $("lift").hidden = !motionWakes;
+      $("message").textContent = motionWakes ? "It fell asleep." : "It's switched off. Only USB power wakes it.";
+      if (!motionWakes) $("usb").hidden = false;
     }
   }).catch(error => {
     $("cover").hidden = false;
+    $("lift").hidden = true;
     $("message").textContent = "This browser can't run it: " + error.message;
   });
 }
-function wakeUp(by) {
-  if (device === "asleep" || device === "needs USB" && by === BY_USB) switchOn(by);
-}
 
-$("start").addEventListener("click", () => switchOn(FRESH));
 $("reset").addEventListener("click", () => { store.clear(); location.reload(); });
 
 let before = 0;
@@ -268,6 +299,7 @@ function frame(now) {
   const passedMs = Math.min(now - before, 50);             // (a page in the background gets no frames: it pauses)
   before = now;
   tiltWithKeys(passedMs);
+  moveHands(passedMs);
   if (goOn) {
     const resolve = goOn;
     goOn = null;
@@ -307,23 +339,77 @@ function playSound(samples) {
 }
 
 // ---- the picture ----
+// Everything in it is measured in mm from the middle of the device: x to the right, y down.
+// web/pictures/draw.py made these files, and prints where each one belongs.
+const LED = { y: 21.66, step: 7.072 }, BALL = { y: -11.02, step: 7.023, radius: 13.65 };       // LED 21 is in the middle
+const SCREEN = { x: -15.2, y: -71, width: 30.4, height: 13.6 };
+const WRIST = { x: 291, y: 124 }, ELBOW = { x: 387, y: 451 };                                  // of the right arm
+const HAND_STEPS = 5;                                      // from an open hand to a closed one
+const PICTURES = {                                         // where they belong, and pixels per mm
+  e2:     { x: -240, y: -88,  sharpness: 4 },
+  hand:   { x: 120,  y: -25,  sharpness: 4, columns: HAND_STEPS, rows: 2 },     // below the whole hands: only what's in front of the device
+  sleeve: { x: 235,  y: 85,   sharpness: 4 },
+  ball:   { x: -24,  y: -32,  sharpness: 4, columns: 2 },                       // on the rails, and in the air
+  shadow: { x: -340, y: -110, sharpness: 1, rows: 2 }                           // standing on the table, and lifted
+};
+for (const [name, picture] of Object.entries(PICTURES)) {
+  picture.image = Object.assign(new Image(), { src: name + ".webp" });
+}
+
 const pen = canvas.getContext("2d");
-const view = { x: 0, y: 0, led: 10, dot: 2 };              // the middle of the rails, the size of an LED and of a display dot
+const view = { x: 0, y: 0, mm: 2, dot: 2 };                // the middle of the lifted device, the size of a mm and of a display dot
+const LOWER = 49, FARTHER = 0.952;                         // on the table it's lower in the picture, and a little smaller
 const display = Object.assign(document.createElement("canvas"), { width: 128, height: 64 });
 const displayPen = display.getContext("2d"), displayDots = displayPen.createImageData(128, 64);
 const ball = { x: 0, y: 0 };                               // where it's drawn: it glides when it's lifted or put on
 
 function fitToPage() {
-  const width = canvas.clientWidth, sharpness = devicePixelRatio || 1;
-  view.led = width / 66;
-  view.dot = Math.max(width / 400, Math.min(1.9, width / 170));
+  const width = canvas.clientWidth, sharpness = Math.min(devicePixelRatio || 1, 3);
+  const roomBelow = innerHeight - canvas.getBoundingClientRect().top - scrollY - 100;           // (100: the controls)
+  view.mm = Math.min(width / 540, Math.max(1, Math.min(2.4, (roomBelow - 30) / 361)));
+  view.dot = Math.max(1.05 * view.mm, Math.min(1.9, width / 170));
   view.x = width / 2;
-  view.y = 94 * view.dot + 3.5 * view.led;                 // (with room for the tilt)
-  const height = view.y + 10 * view.led;
+  view.y = 64 * view.dot + 30 + 96 * view.mm;              // (with room for the enlarged display)
+  const height = view.y + 198 * view.mm;
   canvas.style.height = height + "px";
   canvas.width = width * sharpness;
   canvas.height = height * sharpness;
   draw();
+}
+
+// Where the device is now.
+function place() {
+  const up = lifted();
+  return { x: view.x, y: view.y + (1 - up) * LOWER * view.mm, turn: shownTilt * up * Math.PI / 180, size: view.mm * (FARTHER + (1 - FARTHER) * up) };
+}
+function inPage(x, y, { x: middleX, y: middleY, turn, size } = place()) {
+  return { x: middleX + (x * Math.cos(turn) - y * Math.sin(turn)) * size, y: middleY + (x * Math.sin(turn) + y * Math.cos(turn)) * size };
+}
+// Off the rails, the ball lies on the table in front of the device.
+const ballOnTable = () => ({ x: view.x - 43 * view.mm, y: view.y + 177 * view.mm });
+
+function drawPicture(name, column = 0, row = 0) {
+  const { image, x, y, sharpness, columns = 1, rows = 1 } = PICTURES[name];
+  if (!image.naturalWidth) return;                         // (it's still loading)
+  const width = image.naturalWidth / columns, height = image.naturalHeight / rows;
+  pen.drawImage(image, column * width, row * height, width, height, x, y, width / sharpness, height / sharpness);
+}
+function onDevicePlace(paint) {
+  const { x, y, turn, size } = place();
+  pen.save();
+  pen.translate(x, y);
+  pen.rotate(turn);
+  pen.scale(size, size);
+  paint();
+  pen.restore();
+}
+function onBothSides(paint) {                              // the left hand is the right one in a mirror
+  for (const side of [1, -1]) {
+    pen.save();
+    pen.scale(side, 1);
+    paint(side);
+    pen.restore();
+  }
 }
 
 // LEDs are bright at levels where a screen still looks black. The strip's bytes are green, red, blue.
@@ -331,111 +417,150 @@ function ledColor(i) {
   const brighter = level => Math.min(1, level / 255 * 5) ** (1 / 2.2) * 255;
   return [1, 0, 2].map(k => Math.round(brighter(shown.strip[i * 3 + k])));
 }
-
-function shape(points, color) {
-  pen.beginPath();
-  points.forEach(([x, y]) => pen.lineTo(x, y));
-  pen.closePath();
-  pen.fillStyle = color;
-  pen.fill();
-}
-function shade(y0, y1, ...colors) {
-  const gradient = pen.createLinearGradient(0, y0, 0, y1);
-  colors.forEach((color, i) => gradient.addColorStop(i / (colors.length - 1), color));
-  return gradient;
-}
-function sphere(x, y, radius, light, middle, dark) {
-  const gradient = pen.createRadialGradient(x - radius * 0.35, y - radius * 0.45, radius * 0.05, x, y, radius);
-  gradient.addColorStop(0, light);
-  gradient.addColorStop(0.45, middle);
-  gradient.addColorStop(1, dark);
-  pen.beginPath();
-  pen.arc(x, y, radius, 0, 7);
-  pen.fillStyle = gradient;
-  pen.fill();
-}
-
-function drawDisplay() {
-  const { led, dot } = view, width = 128 * dot, height = 64 * dot, rim = 7 * dot;
-  const bottom = -2.4 * led, top = bottom - height - 2.4 * rim, side = width / 2 + rim;
-  shape([[-side, bottom], [-side, top + rim], [rim - side, top], [side - rim, top], [side, top + rim], [side, bottom]],
-        shade(top, bottom, "#66636E", "#47444E"));
-  pen.fillStyle = "#050608";
-  pen.fillRect(-width / 2 - 2 * dot, top + rim - 2 * dot, width + 4 * dot, height + 4 * dot);
-
-  const bright = shown.contrast ? 0.4 + 0.6 * Math.min(1, shown.contrast / 207) : 0;
-  for (let i = 0; i < 128 * 64; i++) displayDots.data.set([124, 218, 255, shown.dots[i] ? 255 * bright : 0], i * 4);
-  displayPen.putImageData(displayDots, 0, 0);
-  pen.imageSmoothingEnabled = false;
-  pen.drawImage(display, -width / 2, top + rim, width, height);
-}
-
-function drawRails() {
-  const { led } = view, end = 24.6 * led;
-  for (const side of [-1, 1]) {
-    pen.fillStyle = "#2B2930";
-    pen.fillRect(side > 0 ? end : -end - 1.6 * led, -0.6 * led, 1.6 * led, 3.4 * led);
-    sphere(side * (end + 4 * led), 1.1 * led, 3.3 * led, "#7FB0D2", "#35658A", "#122B3D");
-  }
-  shape([[-13 * led, 5 * led], [-8 * led, 7.6 * led], [8 * led, 7.6 * led], [13 * led, 5 * led]], "#37343D");
-  pen.fillStyle = "#211F26";
-  for (let i = 0; i < 5; i++) pen.fillRect((i - 2) * 0.8 * led - 0.15 * led, 5.9 * led, 0.3 * led, 1 * led);
-
-  shape([[-end, -2.6 * led], [end, -2.6 * led], [end, 5.1 * led], [-end, 5.1 * led]],
-        shade(-2.6 * led, 5.1 * led, "#6B6873", "#55525C", "#3D3A43"));
-  pen.fillStyle = shade(-2.1 * led, 1.7 * led, "#2F6286", "#16344A", "#2A5878");
-  pen.fillRect(-end + 0.8 * led, -2.1 * led, 2 * end - 1.6 * led, 3.8 * led);
-  pen.fillStyle = "#07090C";                               // the two conductive rails
-  pen.fillRect(-22.6 * led, -1.15 * led, 45.2 * led, 0.42 * led);
-  pen.fillRect(-22.6 * led, 0.45 * led, 45.2 * led, 0.42 * led);
-  pen.fillStyle = "#3D7399";                               // the ball stops here
-  pen.fillRect(-end + 0.8 * led, -2.4 * led, 0.9 * led, 4.4 * led);
-  pen.fillRect(end - 1.7 * led, -2.4 * led, 0.9 * led, 4.4 * led);
-
-  pen.fillStyle = "#0B0B0E";
-  pen.fillRect(-21.7 * led, 2.5 * led, 43.4 * led, 1.5 * led);
-}
-
 function drawLeds() {
-  const { led } = view, y = 3.25 * led;
   for (let i = 0; i < LEDS; i++) {
-    const x = (i - 21) * led, color = ledColor(i), bright = Math.max(...color) / 255;
-    pen.fillStyle = "#34323A";
-    pen.fillRect(x - 0.38 * led, y - 0.38 * led, 0.76 * led, 0.76 * led);
+    const x = (i - 21) * LED.step, y = LED.y, color = ledColor(i), bright = Math.max(...color) / 255;
     if (!bright) continue;
+    pen.globalAlpha = Math.min(1, 0.25 + bright);
     pen.fillStyle = `rgb(${color})`;
-    pen.fillRect(x - 0.38 * led, y - 0.38 * led, 0.76 * led, 0.76 * led);
-    const glow = pen.createRadialGradient(x, y, 0, x, y, 3.4 * led);
+    pen.fillRect(x - 2.6, y - 2.6, 5.2, 5.2);
+    pen.globalAlpha = 1;
+    const glow = pen.createRadialGradient(x, y, 0, x, y, 24);
     glow.addColorStop(0, `rgba(${color}, ${0.42 * bright})`);
     glow.addColorStop(1, `rgba(${color}, 0)`);
     pen.globalCompositeOperation = "lighter";
     pen.fillStyle = glow;
-    pen.fillRect(x - 3.4 * led, y - 3.4 * led, 6.8 * led, 6.8 * led);
+    pen.fillRect(x - 24, y - 24, 48, 48);
     pen.globalCompositeOperation = "source-over";
   }
 }
 
+function readDisplay() {
+  const bright = shown.contrast ? 0.4 + 0.6 * Math.min(1, shown.contrast / 207) : 0;
+  for (let i = 0; i < 128 * 64; i++) displayDots.data.set([124, 218, 255, shown.dots[i] ? 255 * bright : 0], i * 4);
+  displayPen.putImageData(displayDots, 0, 0);
+}
+function drawDisplay() {
+  const { x, y, width, height } = SCREEN;
+  pen.fillStyle = "#050608";
+  pen.fillRect(x - 0.8, y - 0.6, width + 1.6, height + 1.2);
+  pen.drawImage(display, x, y, width, height);
+}
+// The real display is 3 cm wide: too small to read here. So this panel shows it enlarged.
+function drawEnlargedDisplay() {
+  const { dot } = view, width = 128 * dot, height = 64 * dot, left = view.x - width / 2, top = 18, rim = 5;
+  const corner = side => inPage(SCREEN.x + (side + 1) / 2 * SCREEN.width, SCREEN.y);
+  const [from, to] = [corner(-1), corner(1)];
+  pen.beginPath();
+  pen.moveTo(left - rim, top + height + rim);
+  pen.lineTo(from.x, from.y);
+  pen.lineTo(to.x, to.y);
+  pen.lineTo(left + width + rim, top + height + rim);
+  pen.closePath();
+  pen.fillStyle = "rgb(124 218 255 / 0.10)";
+  pen.fill();
+  pen.beginPath();
+  pen.roundRect(left - rim, top - rim, width + 2 * rim, height + 2 * rim, 5);
+  pen.fillStyle = "#050608";
+  pen.fill();
+  pen.strokeStyle = "rgb(124 218 255 / 0.35)";
+  pen.lineWidth = 1;
+  pen.stroke();
+  pen.imageSmoothingEnabled = false;
+  pen.drawImage(display, left, top, width, height);
+  pen.imageSmoothingEnabled = true;
+}
+
+// An arm follows its hand: the elbow stays where it is, and only comes along when the hands go away.
+function drawSleeves(away) {
+  const now = place(), rises = (1 - lifted()) * LOWER * 0.6;
+  for (const side of [1, -1]) {
+    const wrist = inPage(side * (WRIST.x + away.x), WRIST.y + away.y, now);
+    const elbow = { x: view.x + side * (ELBOW.x + away.x) * view.mm, y: view.y + (ELBOW.y + away.y + rises) * view.mm };
+    const angle = Math.atan2(elbow.y - wrist.y, (elbow.x - wrist.x) * side) - Math.atan2(ELBOW.y - WRIST.y, ELBOW.x - WRIST.x);
+    pen.save();
+    pen.translate(wrist.x, wrist.y);
+    pen.scale(side * now.size, now.size);
+    pen.rotate(angle);
+    pen.translate(-WRIST.x, -WRIST.y);
+    drawPicture("sleeve");
+    pen.restore();
+  }
+}
+
+function drawBall() {
+  // It lies on the rails or on the table, or it's on its way.
+  const goal = player.ballOn ? inPage((ballAt - 21) * BALL.step, BALL.y) : ballOnTable();
+  const far = Math.hypot(goal.x - ball.x, goal.y - ball.y), rides = player.ballOn && far < 12 * view.mm;
+  ball.x += (goal.x - ball.x) * (rides ? 1 : 0.2);
+  ball.y += (goal.y - ball.y) * (rides ? 1 : 0.2);
+  pen.save();
+  if (!player.ballOn) {                                    // its shadow on the table grows as it comes down
+    const near = clamp(1 - far / (60 * view.mm), 0, 1), size = view.mm * FARTHER;
+    pen.translate(goal.x, goal.y + 9 * size);
+    pen.scale(17 * size, 7 * size);
+    const shadow = pen.createRadialGradient(0, 0, 0.2, 0, 0, 1);
+    shadow.addColorStop(0, `rgb(0 0 0 / ${0.55 * near})`);
+    shadow.addColorStop(1, "rgb(0 0 0 / 0)");
+    pen.fillStyle = shadow;
+    pen.fillRect(-1, -1, 2, 2);
+    pen.restore();
+    pen.save();
+  }
+  const { turn, size } = place();
+  pen.translate(ball.x, ball.y);
+  pen.rotate(rides ? turn : 0);
+  pen.scale(size, size);
+  pen.translate(0, -BALL.y);
+  drawPicture("ball", rides ? 0 : 1);
+  pen.restore();
+}
+
+function drawShadow() {                                    // it stays level on the table while the device tilts above it
+  const up = lifted();
+  for (const row of [0, 1]) {
+    pen.save();
+    pen.globalAlpha = row ? up : 1 - up;
+    pen.translate(view.x, view.y + (row ? 0 : LOWER * view.mm));
+    pen.scale(view.mm * (row ? 1 : FARTHER), view.mm * (row ? 1 : FARTHER));
+    drawPicture("shadow", 0, row);
+    pen.restore();
+  }
+}
+
 function draw() {
-  const { led, dot } = view, sharpness = canvas.width / canvas.clientWidth, turn = shownTilt * Math.PI / 180;
+  const sharpness = canvas.width / canvas.clientWidth;
+  const farAway = 1 - phase(0, REACHED), away = { x: 60 * farAway, y: 300 * farAway };
+  const step = Math.round(phase(REACHED - 0.06, CLOSED) * (HAND_STEPS - 1));
   pen.setTransform(sharpness, 0, 0, sharpness, 0, 0);
   pen.clearRect(0, 0, canvas.width, canvas.height);
-  pen.translate(view.x, view.y);
-  pen.rotate(turn);
-  drawDisplay();
-  drawRails();
+  pen.imageSmoothingQuality = "high";
+  readDisplay();
 
-  // The ball lies on the rails, or it's held at the left of the display.
-  const goal = player.ballOn ? { x: (ballAt - 21) * led, y: -0.5 * led } : { x: -71 * dot - 5 * led, y: -9 * led };
-  const glide = player.ballOn && Math.hypot(goal.x - ball.x, goal.y - ball.y) < 2 * led ? 1 : 0.25;
-  ball.x += (goal.x - ball.x) * glide;
-  ball.y += (goal.y - ball.y) * glide;
-  sphere(ball.x, ball.y, 1.9 * led, "#FFFFFF", "#8B909B", "#23252C");
-  drawLeds();
+  const drawHands = row => farAway < 1 && onBothSides(() => {
+    pen.translate(away.x, away.y);
+    drawPicture("hand", step, row);
+  });
+
+  drawShadow();
+  onDevicePlace(() => {
+    drawHands(0);
+    drawPicture("e2");
+    drawDisplay();
+  });
+  if (player.ballOn) drawBall();
+  onDevicePlace(() => {
+    drawLeds();
+    drawHands(1);
+  });
+  if (farAway < 1) drawSleeves(away);
+  if (!player.ballOn) drawBall();
+  if (shown.contrast) drawEnlargedDisplay();
 }
 
 addEventListener("resize", fitToPage);
 fitToPage();
-Object.assign(ball, { x: -71 * view.dot - 5 * view.led, y: -9 * view.led });
+Object.assign(ball, ballOnTable());
 requestAnimationFrame(frame);
 </script>
 </body>

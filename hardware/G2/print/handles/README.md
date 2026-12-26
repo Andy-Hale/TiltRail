@@ -12,7 +12,7 @@ A G2 needs two handles. Print **one** style, not all of these files. Every style
 | **B. Knob handles** | [`knob-handles/`](knob-handles) | 2 × one of `K1_ball.stl`, `K2_pebble.stl`, `K3_wheel.stl`<br>2 × `KNOB_cap_M6x45.stl` | 2 × M6×45 hex |
 | **C. Peg handles** | [`peg-handles/`](peg-handles) | 2 × `K4_peg.stl`<br>2 × `HANDLE_knob.stl` | 2 × M6×20 hex |
 
-Every style also needs two M6 × 25 mm fender washers, and epoxy to glue each bolt's head into its knob or cap. The bolts are steel, DIN 933, fully threaded. Do not use M6×50 for style B: its tip would reach the rail module.
+Every style also needs two M6 × 25 mm fender washers, and CA glue (super glue) to glue each bolt's head into its knob or cap. The bolts are steel, DIN 933, fully threaded. Do not use M6×50 for style B: its tip would reach the rail module.
 
 - **Style A** is the one in the assembly guide. The grip is a separate part, glued onto the hub + neck.
 - **Style B** puts the hand at the end of the device. The photo in the main README shows the ball.

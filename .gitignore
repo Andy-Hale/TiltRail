@@ -9,3 +9,7 @@ builds/
 backups/
 captures/
 build/
+
+# the hand model that web/pictures/draw.py uses
+firmware/TiltRailOS/web/pictures/package
+*.tgz
