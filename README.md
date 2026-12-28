@@ -78,9 +78,9 @@ Increased contact resistance between the ball and rails will cause the ball posi
 
 ## Next Development Work
 
-The focus is on improved ball position detection over time. Proposed tests include adjusting layer height of the conductive filament rails during FDM printing, adding a resistor to the pickup rail to reduce the contact resistance component of the overall position signal, and testing graphene based conductive rail material ().
+Current efforts are to reduce/eliminate the rail/ball cleaning frequency. Proposed tests include adding a resistor to the pickup rail to reduce the contact resistance component of the overall position signal, adjusting layer height of the conductive filament rails during FDM printing, and testing graphene based conductive rail material (BlackMagic3D).
 
-## Sending TiltRail by parcel
+## Sending TiltRail by courier
 
 **Settings > Device > Ship Mode** gets a TiltRail ready for a courier. It uses up the battery's extra charge with a slow light show, because lithium batteries should travel about a quarter full. From a full battery that takes about 4 hours. Then it erases your scores, names, WiFi and settings, and sleeps until somebody plugs in USB power. No bump on the way can switch it on.
 
