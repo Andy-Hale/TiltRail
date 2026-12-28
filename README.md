@@ -2,9 +2,7 @@
 
 TiltRail is a handheld electronic balance game. A steel ball rolls on two 3D-printed rails that sense its position. LEDs beside the rails and a small screen turn that into games. You hold a handle at each end and tilt the game to roll the ball.
 
-<!-- To show a photo of the E2 here: save it as docs/images/tiltrail-e2.jpg, then delete this line and the line with the arrow below.
-![A TiltRail E2 with its steel ball](docs/images/tiltrail-e2.jpg)
--->
+![A finished TiltRail E2: two rails between the handles, LED strips, a small display and the speaker](docs/images/tiltrail-e2.jpg)
 
 **Status:** The TiltRail E2 hardware has been released and is the best way to experience TiltRail. It adds a speaker in a sealed box for much improved audio. Its print files, model source and parts list are in [`hardware/E2`](hardware/E2). The [E2 assembly guide](https://andy-hale.github.io/TiltRail/e2-assembly/) takes you through the build with 3D pictures and photos. The earlier [G2](#g2-the-lighter-model-with-a-buzzer) uses a buzzer; it is finished and stays here, but it is no longer developed. TiltRail OS runs on both.
 
