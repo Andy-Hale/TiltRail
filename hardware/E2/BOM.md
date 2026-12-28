@@ -2,7 +2,7 @@
 
 Everything for one E2, the TiltRail handheld with a speaker. The same list is in [`BOM.xlsx`](BOM.xlsx).
 The files to print are in [`print/`](print). How to print them is in the [README](README.md).
-The E2 assembly guide is being revised after the latest builds and is not published yet; it will list the tools.
+Tools are listed on the first page of the [assembly guide](https://andy-hale.github.io/TiltRail/e2-assembly/).
 
 ## Printed parts
 
@@ -61,7 +61,7 @@ These are slicer figures from the builder's own prints on a Bambu H2D, at slow s
 | Protected 1S 21700 pack with wires | 1 | KeepPower P2150R, custom-wired: 5,000 mAh, 15 A, 74.5 x 21.6 mm | Ready-made, so no spot welder is needed. Cut its factory plug off one wire at a time: a snip through both wires shorts the pack | [Illumn](https://www.illumn.com/21700-keeppower-p2150r-custom-wired-5000mah-high-discharge-protected-battery-pack.html) |
 | XT30U female connector | 1 | The female half; the board has the male | Soldered onto the pack's wires: red to +, black to -. Thin heat-shrink over each joint | [Amazon: MADCATZ XT30U, 5 pairs](https://www.amazon.com/dp/B0DB5DPDB8) |
 
-This is the battery the E2 is built with. It snaps into the pan's two cradles, on foam tape. How to change the plug is in the [README](README.md#battery).
+This is the battery the E2 is built with. It snaps into the pan's two cradles, on foam tape. [Step 8 of the assembly guide](https://andy-hale.github.io/TiltRail/e2-assembly/#step-8) shows how to change its plug.
 
 ### Option: weld the pack yourself
 
@@ -95,7 +95,7 @@ With a battery spot welder you can build the G2's pack instead. It takes the pla
 | Resistor, 330 ohm | 2 |  | In the white (data) wire of each strip lead, 35 mm from the strip end | [Amazon: BOJACK resistor kit, 1%, 1/4 W, 1350 pcs](https://www.amazon.com/dp/B07P3MFG5D) |
 | 4-way Dupont ribbon, female-female, 170 mm | 1 |  | OLED. The E2 needs only about 100 mm | [Amazon: ELEGOO Dupont wires, 8 inch, 120 pcs](https://www.amazon.com/dp/B01EV70C78) |
 | Dupont 1x4 housing | 2 |  | One each end of the ribbon | [Amazon: Raogoodcx 1x4 housings, 200 pcs](https://www.amazon.com/dp/B01H0C76PW) |
-| Heat-shrink, assorted small | 1 lot | Thin: 2 x 35 mm, 4 x 18 mm, 2 x 18 mm. Large, 14 to 16 mm across: 2 x 50 mm | Thin: the resistors, the capacitor joints and the XT30. Large: one round each strip lead's bundle | [Amazon: Eventronic heat-shrink kit, 2:1, 600 pcs](https://www.amazon.com/dp/B072PCQ2LW) |
+| Heat-shrink, assorted small | 1 lot | Thin: 2 x 35 mm, 4 x 18 mm, 2 x 18 mm. Large, 10 mm across: 2 x 45 mm | Thin: the resistors, the capacitor joints and the XT30. Large: one around each strip lead's bundle | [Amazon: Eventronic heat-shrink kit, 2:1, 600 pcs](https://www.amazon.com/dp/B072PCQ2LW) |
 | JST PH 2.0 mm 2-pin pigtail, 200 mm | 1 | 22 AWG, plug already on, ends stripped and tinned | Speaker lead to J8, soldered to the speaker's two lugs. A pair is a plug and a socket: use the half that fits J8 | [Amazon: CHANZON JST PH 2.0 mm 2-pin, 20 cm, 30 pairs](https://www.amazon.com/dp/B0B2DDCDRX) |
 
 ## Hardware

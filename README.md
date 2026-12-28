@@ -6,7 +6,7 @@ TiltRail is a handheld electronic balance game. A steel ball rolls on two 3D-pri
 ![A TiltRail E2 with its steel ball](docs/images/tiltrail-e2.jpg)
 -->
 
-**Status:** The TiltRail E2 hardware has been released and is the best way to experience TiltRail. It adds a speaker in a sealed box for much improved audio. Its print files, model source and parts list are in [`hardware/E2`](hardware/E2). Its assembly guide is being revised after the latest builds and is not published yet. The earlier [G2](#g2-the-lighter-model-with-a-buzzer) uses a buzzer; it is finished and stays here, but it is no longer developed. TiltRail OS runs on both.
+**Status:** The TiltRail E2 hardware has been released and is the best way to experience TiltRail. It adds a speaker in a sealed box for much improved audio. Its print files, model source and parts list are in [`hardware/E2`](hardware/E2). The [E2 assembly guide](https://andy-hale.github.io/TiltRail/e2-assembly/) takes you through the build with 3D pictures and photos. The earlier [G2](#g2-the-lighter-model-with-a-buzzer) uses a buzzer; it is finished and stays here, but it is no longer developed. TiltRail OS runs on both.
 
 ## Play it in your browser
 
@@ -39,7 +39,7 @@ There's no camera and no row of sensors watching the ball: the 3D-printed rails 
 | [`hardware/E2/`](hardware/E2) | The E2 handheld (speaker sound): print files, model source and parts list |
 | [`hardware/G2/`](hardware/G2) | The G2 handheld (buzzer sound), the earlier model: print files, CAD and parts list |
 | [`hardware/pcb/`](hardware/pcb) | The control board: KiCad project, Gerbers and ordering guide |
-| [`docs/`](docs) | The G2 assembly guide and the version for the browser |
+| [`docs/`](docs) | The assembly guides for the E2 and the G2, and the version for the browser |
 
 ## Before you build
 
@@ -48,7 +48,7 @@ An E2 is a big project. Check these first:
 - **A large printer that prints two materials at once.** The rail module is one print: conductive PLA rails inside a PLA or HTPLA body. The rail module, the body and the pan each need a bed of about 300 × 290 mm. Most hobby printers are 256 mm or smaller. The other parts fit on about 250 × 250 mm.
 - **A battery pack.** The E2 uses a ready-made, protected 21700 pack with its wires already attached. You solder an XT30 plug onto it: see [Battery](hardware/E2/README.md#battery). If you have a battery spot welder, you can [weld the pack yourself](hardware/E2/README.md#option-weld-the-pack-yourself) instead.
 - **A board order.** JLCPCB makes and assembles the board. Delivered to Oregon in November 2026, 5 boards cost about $391 ($78 each) and 10 about $527 ($53 each). Sharing an order with friends or your makerspace saves a lot ([prices](hardware/pcb/jlcpcb/ORDERING.md#5-what-it-should-cost)).
-- **Time.** About 58 hours of printing in five jobs, at slow settings, and hands-on work spread over at least two days, for glue to cure.
+- **Time.** About 58 hours of printing in five jobs, at slow settings, and about 10 hours of hands-on work, spread over at least two days so that glue can dry.
 - **Skills.** Soldering small wires, pressing in heat-set inserts and crimping JST connectors.
 - **Battery care.** Work on the pack on a non-flammable surface, away from metal, and never charge a damaged or swollen cell.
 
@@ -56,8 +56,10 @@ An E2 is a big project. Check these first:
 
 1. **Order the board.** Follow [`hardware/pcb/jlcpcb/ORDERING.md`](hardware/pcb/jlcpcb/ORDERING.md).
 2. **Print the parts and buy the rest.** See [`hardware/E2/README.md`](hardware/E2/README.md) and the parts list: [`BOM.md`](hardware/E2/BOM.md), or [`BOM.xlsx`](hardware/E2/BOM.xlsx) as a spreadsheet.
-3. **Assemble it.** The E2 assembly guide is not published yet. Until then, the [G2 assembly guide](https://andy-hale.github.io/TiltRail/g2-assembly/) shows the parts the two share: the rail module, the end blocks and the handles. The E2's hull, speaker, battery and wire lengths are different.
-4. **Load the firmware.** The settings are below.
+3. **Assemble it.** Follow the [E2 assembly guide](https://andy-hale.github.io/TiltRail/e2-assembly/): 38 steps with moving 3D pictures and photos, from cleaning up the prints to the first game. It runs in your browser, on a computer or a phone.
+4. **Load the firmware.** The guide does this in step 19, on the bare board. The settings are also below.
+
+[![The E2 assembly guide: a 3D picture of an LED strip being soldered, with photos of the same step](docs/images/e2-assembly-guide.png)](https://andy-hale.github.io/TiltRail/e2-assembly/)
 
 ## Firmware
 
@@ -109,7 +111,7 @@ The G2 is finished, and its files stay here, but it is no longer developed.
 - Built by Andrew Hale, with AI assistance (Claude, by Anthropic).
 - Interface sounds on speaker devices: the "Zen" set of [UI SFX](https://uisfx.com), public domain (CC0).
 - The text on the display is drawn by [U8g2](https://github.com/olikraus/u8g2) (BSD).
-- The 3D view in the assembly guide uses [three.js](https://threejs.org) (MIT).
+- The 3D views in the assembly guides use [three.js](https://threejs.org) (MIT).
 - The hands in the browser version are a model from [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles) (MIT).
 
 ## License

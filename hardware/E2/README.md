@@ -3,7 +3,7 @@
 The TiltRail handheld with a speaker. This is the main TiltRail hardware.
 
 - Parts list: [`BOM.md`](BOM.md) to read here, or [`BOM.xlsx`](BOM.xlsx) as a spreadsheet
-- Assembly: the E2 assembly guide is being revised after the latest builds and is not published yet
+- Assembly: the [E2 assembly guide](https://andy-hale.github.io/TiltRail/e2-assembly/), 38 steps with moving 3D pictures and photos
 
 The E2 keeps the G2's rail module, end blocks, handles, display and board. Its battery is a ready-made protected pack, so you don't need a spot welder. What is new is the hull: a one-piece body (the frame and both wings in one print) on a deep pan. The pan holds the board, the battery and a sealed 0.58 L box for a 2-inch speaker.
 
@@ -67,17 +67,11 @@ Paint these supports, or use automatic supports with "On build plate only" and a
 
 ## Battery
 
-The E2 is built with a ready-made, protected 21700 pack: the KeepPower P2150R with wires attached, 5,000 mAh. It snaps into the pan's two cradles. It only needs a plug that fits the board, an XT30U **female**. Both are in the [parts list](BOM.md#battery).
+The E2 is built with a ready-made, protected 21700 pack: the KeepPower P2150R with wires attached, 5,000 mAh. It snaps into the pan's two cradles. It only needs a plug that fits the board, an XT30U **female**. Both are in the [parts list](BOM.md#battery), and [step 8 of the assembly guide](https://andy-hale.github.io/TiltRail/e2-assembly/#step-8) shows how to change the plug.
 
-The pack is live all the time. Never let its two bare wires touch.
-
-1. Cut the pack's own plug off **one wire at a time**, black first. A snip through both wires shorts the pack through your cutters. Tape over black's bare end, then cut red.
-2. Slide a piece of heat-shrink onto each wire.
-3. Leave black taped. Strip about 5 mm of red, tin it and solder it to the XT30's **+**. Shrink the tube over the joint.
-4. Take the tape off black and solder it to the **−** the same way.
-5. Meter the plug on DC volts, red probe on +. It should read +3.0 to +4.2 V. A minus sign means that the wires are swapped: a reversed pack destroys the board.
-
-Use only a protected 1S pack (3.7 V nominal). The board has no battery fuse: the protection board inside the pack is what stops a short.
+- The pack is live all the time. Cut its own plug off **one wire at a time**, and never let the two bare wires touch.
+- Meter the new plug before you connect it. A reversed pack destroys the board.
+- Use only a protected 1S pack (3.7 V nominal). The board has no battery fuse: the protection board inside the pack is what stops a short.
 
 ### Option: weld the pack yourself
 
