@@ -57,6 +57,15 @@ namespace leaderboard {
   }
 
   // ---- the screen ----
+  // The boards along the strip, from left to right: Tracer, Summit Putt, Recall, Lava, Lumen Chase,
+  // then the six songs. Lumen Chase and Lava are where the ball rests when the Leaderboard opens.
+  const uint8_t BOARD_AT[] = {4, 3, 2, 1, 0, 5, 6, 7, 8, 9, 10};
+  static_assert(sizeof BOARD_AT == BOARD_COUNT, "one place for each board");
+  int placeOf(int board) {
+    for (int place = 0; place < BOARD_COUNT; place++) if (BOARD_AT[place] == board) return place;
+    return -1;
+  }
+
   enum Phase : uint8_t { LOADING, SHOWING, FAILED };
   Phase phase;
   uint32_t phaseStart, lastFrame;
@@ -104,7 +113,7 @@ namespace leaderboard {
 
   void tickShowing(uint32_t now) {
     int before = board;
-    if (present) board = itemUnderBall(board, BOARD_COUNT);
+    if (present) board = BOARD_AT[itemUnderBall(placeOf(board), BOARD_COUNT)];
     if (board < 0) board = 0;
     if (board != before) {
       if (before >= 0) cue(CUE_HOVER);
@@ -112,10 +121,11 @@ namespace leaderboard {
     }
     if (!every(25, lastFrame, now)) return;
     strip.clear();
-    for (int i = 0; i < BOARD_COUNT; i++) {
-      LedRange leds = itemLeds(i, BOARD_COUNT);
-      uint32_t color = i == board ? 0x00C8C8 : boards[i].entries ? 0x004878 : 0x3A3A3A;
-      fillLeds(leds.first, i < BOARD_COUNT - 1 ? leds.last - 1 : leds.last, strip.gamma32(color));
+    for (int place = 0; place < BOARD_COUNT; place++) {
+      int here = BOARD_AT[place];
+      LedRange leds = itemLeds(place, BOARD_COUNT);
+      uint32_t color = here == board ? 0x00C8C8 : boards[here].entries ? 0x004878 : 0x3A3A3A;
+      fillLeds(leds.first, place < BOARD_COUNT - 1 ? leds.last - 1 : leds.last, strip.gamma32(color));
     }
     ballGlow(0xFFFFFF, 1.2f);
     strip.show();

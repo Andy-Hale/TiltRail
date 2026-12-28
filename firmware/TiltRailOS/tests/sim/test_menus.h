@@ -127,7 +127,7 @@ SCENARIO(menus) {
   // Tools > Reset Scores, two pages
   check(pick(SET_TOOLS, SET_N, [] { return isOpen(TOOLS_MENU); }), "Tools");
   run(1300);
-  check(pick(4, 6, [] { return isOpen(RESET_SCORES_MENU); }) && resetScoresMenu::list.page == 0, "Reset Scores");
+  check(pick(TOOL_RESET, TOOL_N, [] { return isOpen(RESET_SCORES_MENU); }) && resetScoresMenu::list.page == 0, "Reset Scores");
   run(1300);
   check(pick(4, 6, [] { return resetScoresMenu::list.page == 1; }), "More");
   run(1300);
@@ -137,16 +137,16 @@ SCENARIO(menus) {
   check(pick(2, 6, [] { return isOpen(CONFIRM); }) && !strcmp(confirm::subject, "Recall"), "Recall asks about Recall");
   check(runUntil([] { return isOpen(TOOLS_MENU); }, 20000), "not answered: back to Tools");
   run(1300);
-  check(pick(4, 6, [] { return isOpen(RESET_SCORES_MENU); }) && resetScoresMenu::list.page == 0,
+  check(pick(TOOL_RESET, TOOL_N, [] { return isOpen(RESET_SCORES_MENU); }) && resetScoresMenu::list.page == 0,
         "Reset Scores starts on its first page");
   run(1300);
   check(pick(4, 6, [] { return resetScoresMenu::list.page == 1; }), "More");
   run(1300);
-  check(pick(1, items, [] { return isOpen(CONFIRM); }) && !strcmp(confirm::subject, "Tracer"),
+  check(pick(0, items, [] { return isOpen(CONFIRM); }) && !strcmp(confirm::subject, "Tracer"),
         "Tracer (second page) asks about Tracer");
   check(runUntil([] { return isOpen(TOOLS_MENU); }, 20000), "back to Tools");
   run(1300);
-  check(pick(4, 6, [] { return isOpen(RESET_SCORES_MENU); }), "Reset Scores");
+  check(pick(TOOL_RESET, TOOL_N, [] { return isOpen(RESET_SCORES_MENU); }), "Reset Scores");
   run(1300);
   check(pick(4, 6, [] { return resetScoresMenu::list.page == 1; }), "More");
   run(1300);
@@ -158,7 +158,7 @@ SCENARIO(menus) {
   run(300);
   check(openGame(MUSIC), "Music");
   run(1300);
-  check(pick(0, 4, [] { return music::phase == music::CHOOSE_SONG; }) && music::songList.page == 0,
+  check(pick(modePlace(music::PLAY_ALONG), 4, [] { return music::phase == music::CHOOSE_SONG; }) && music::songList.page == 0,
         "Play Along: the first song page");
   run(1300);
   check(pick(4, 6, [] { return music::songList.page == 1; }), "More Songs");
@@ -219,12 +219,60 @@ SCENARIO(menu_grace) {
   place(21);
   run(300);
   check(pick(2, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings again");
-  goTo(itemCenter(1, SET_N));
-  runUntil([] { return hoveredItem() == 1; }, 3000);
+  goTo(itemCenter(SET_VOLUME, SET_N));
+  runUntil([] { return hoveredItem() == SET_VOLUME; }, 3000);
   t0 = millis();
   runUntil([] { return isOpen(VOLUME_MENU); }, 6000);
   printf("    after moving to an item: picked in %.1f s\n", (millis() - t0) / 1000.0);
   check(millis() - t0 <= PICK_MS + 400, "a deliberate move keeps the normal dwell");
+}
+
+// Each menu opens with its most used item under the ball: the ball still rests where the menu's
+// name was in the menu before. So the usual pick needs no move.
+bool restsOn(int item) {
+  run(400);
+  return hoveredItem() == item;
+}
+bool backToMainMenu() {
+  lift();
+  bool back = runUntil([] { return isOpen(MAIN_MENU); }, 6000);
+  place(21);
+  run(300);
+  return back;
+}
+
+SCENARIO(menu_order) {
+  bootCalibrated(21);
+  check(pick(SET_IN_MAIN, 4, [] { return isOpen(SETTINGS_MENU); }) && restsOn(SET_TOOLS), "Settings opens on Tools");
+  check(runUntil([] { return isOpen(TOOLS_MENU); }, 6000) && restsOn(TOOL_CHECK), "no move: Tools, and it opens on Rail Check");
+  check(runUntil([] { return isOpen(RAIL_CHECK); }, 6000), "no move: Rail Check");
+  snap("menu order: Settings, Tools, Rail Check without a move");
+
+  check(backToMainMenu() && pick(SET_IN_MAIN, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings");
+  run(1300);
+  check(pick(SET_ONLINE, SET_N, [] { return isOpen(ONLINE_MENU); }) && restsOn(ONL_UPDATE), "Online opens on Check Update");
+  run(1300);
+  check(pick(ONL_SYNC, ONL_N, [] { return isOpen(SCORE_SYNC); }) && restsOn(SYN_SEND), "Score Sync opens on Send Now");
+
+  check(backToMainMenu() && pick(SET_IN_MAIN, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings");
+  run(1300);
+  check(pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }) && restsOn(DVC_REAR), "Device opens on Rear Strip");
+  run(1300);
+  check(pick(DVC_NAME, DVC_N, [] { return isOpen(DEVICE_NAME_MENU); }) && restsOn(NAME_CUSTOM), "Device Name opens on Type Custom");
+
+  check(backToMainMenu() && pick(0, 4, [] { return isOpen(GAMES_MENU); }) && restsOn(0) && &GAMES[0].screen == &LUMEN_CHASE,
+        "Games opens on Lumen Chase");
+  run(1300);
+  check(pick(4, N_GAMES, [] { return gamesMenu::list.page == 1; }) && restsOn(3) &&
+            &GAMES[gamesMenu::list.itemAt(3)].screen == &RAINBOW_PLAY,
+        "More Games opens on Rainbow Play");
+  run(1300);
+  int musicPlace = 0;
+  while (&GAMES[gamesMenu::list.itemAt(musicPlace)].screen != &MUSIC) musicPlace++;
+  check(pick(musicPlace, itemsOnPage(gamesMenu::list), [] { return isOpen(MUSIC); }), "Music");
+  run(400);
+  check(hoveredItem() == modePlace(music::PLAY_ALONG) || hoveredItem() == modePlace(music::ECHO),
+        "Music opens on Play Along or Echo");
 }
 
 bool flicked = false;
@@ -293,7 +341,7 @@ SCENARIO(reset_scores) {
   saveBestScore("mp2", 411);
   check(pick(2, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings");
   check(pick(SET_TOOLS, SET_N, [] { return isOpen(TOOLS_MENU); }), "Tools");
-  check(pick(4, 6, [] { return isOpen(RESET_SCORES_MENU); }), "Reset Scores");
+  check(pick(TOOL_RESET, TOOL_N, [] { return isOpen(RESET_SCORES_MENU); }), "Reset Scores");
   run(1400);
   snap("reset: which game");
   check(pick(1, 6, [] { return isOpen(CONFIRM); }), "Lava -> the guard");
@@ -313,9 +361,9 @@ SCENARIO(reset_scores) {
   check(bestScore("summit", 99) == 20 && music::bestTime(2) == 411, "the other games' scores are untouched");
   check(runUntil([] { return isOpen(TOOLS_MENU); }, 4000), "back in Tools");
   // "no": roll to an end
-  check(pick(4, 6, [] { return isOpen(RESET_SCORES_MENU); }), "Reset Scores again");
+  check(pick(TOOL_RESET, TOOL_N, [] { return isOpen(RESET_SCORES_MENU); }), "Reset Scores again");
   check((pick(4, 6, [] { return resetScoresMenu::list.page == 1; }) &&
-         (run(1300), pick(0, 4, [] { return isOpen(CONFIRM); }))),
+         (run(1300), pick(1, 4, [] { return isOpen(CONFIRM); }))),
         "Music (on the second page) -> the guard");
   tilt(80);
   check(runUntil([] { return !isOpen(CONFIRM); }, 9000) && drew("CANCELED"), "rolling to an end cancels");
@@ -323,7 +371,7 @@ SCENARIO(reset_scores) {
   check(music::bestTime(2) == 411, "nothing was reset");
   // a wrong color cancels
   runUntil([] { return isOpen(TOOLS_MENU); }, 4000);
-  check(pick(4, 6, [] { return isOpen(RESET_SCORES_MENU); }), "Reset Scores a third time");
+  check(pick(TOOL_RESET, TOOL_N, [] { return isOpen(RESET_SCORES_MENU); }), "Reset Scores a third time");
   check(pick(3, 6, [] { return isOpen(CONFIRM); }), "Summit Putt -> the guard");
   run(200);
   goTo(confirm::yesPlace);
@@ -487,11 +535,11 @@ SCENARIO(settings) {
   check(settings.volume == 1, "Whisper is saved");
   // name entry: type A, 7, then DONE
   check((pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }) &&
-         (run(1300), pick(0, 4, [] { return isOpen(DEVICE_NAME_MENU); }))),
+         (run(1300), pick(DVC_NAME, DVC_N, [] { return isOpen(DEVICE_NAME_MENU); }))),
         "Device Name");
   run(1300);
   snap("device name menu");
-  check(pick(1, 4, [] { return isOpen(TEXT_ENTRY); }), "Type Custom");
+  check(pick(NAME_CUSTOM, NAME_N, [] { return isOpen(TEXT_ENTRY); }), "Type Custom");
   run(1500);
   snap("name entry: groups");
   check(nameType('A') && !strcmp(textEntry::text, "A"), "A");
@@ -528,7 +576,7 @@ SCENARIO(rear_strip) {
   float both = battery::stripAmps();
   check(pick(2, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings");
   check((pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }) &&
-         (run(1300), pick(1, 4, [] { return isOpen(REAR_STRIP_MENU); }))),
+         (run(1300), pick(DVC_REAR, DVC_N, [] { return isOpen(REAR_STRIP_MENU); }))),
         "Rear Strip");
   run(1300);
   snap("rear strip setting");
@@ -567,7 +615,7 @@ SCENARIO(rear_strip) {
   // back to Mirror
   check(pick(2, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings");
   check((pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }) &&
-         (run(1300), pick(1, 4, [] { return isOpen(REAR_STRIP_MENU); }))),
+         (run(1300), pick(DVC_REAR, DVC_N, [] { return isOpen(REAR_STRIP_MENU); }))),
         "Rear Strip");
   check(pick(0, 2, [] { return isOpen(DEVICE_MENU); }) && settings.rearStripOff == 0, "Mirror is saved");
   run(800);
@@ -674,11 +722,11 @@ SCENARIO(text_stress) {
   run(300);
   check(pick(2, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings");
   check((pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }) &&
-         (run(1300), pick(0, 4, [] { return isOpen(DEVICE_NAME_MENU); }))),
+         (run(1300), pick(DVC_NAME, DVC_N, [] { return isOpen(DEVICE_NAME_MENU); }))),
         "Device Name");
   run(1500);
   snap("device name, long name");
-  check(pick(1, 4, [] { return isOpen(TEXT_ENTRY); }), "Type Custom");
+  check(pick(NAME_CUSTOM, NAME_N, [] { return isOpen(TEXT_ENTRY); }), "Type Custom");
   run(200);
   strcpy(textEntry::text, "PLASMA-WOMBAT-9");
   run(1500);

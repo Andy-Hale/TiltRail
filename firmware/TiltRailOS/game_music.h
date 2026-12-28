@@ -58,10 +58,11 @@ namespace music {
 
   // ---- the state of the game ----
   enum Mode : uint8_t { PLAY_ALONG, ECHO, RHYTHM };
-  const char* const MODE_NAMES[] = {"Play Along", "Echo", "Rhythm", "< Back"};
+  const Mode MENU_MODES[] = {RHYTHM, PLAY_ALONG, ECHO};        // the menu, from left to right
+  const char* const MENU_NAMES[] = {"Rhythm", "Play Along", "Echo", "< Back"};
   const char* const MODE_TITLES[] = {"PLAY ALONG", "ECHO", "RHYTHM"};
   const char MODE_LETTERS[] = {'p', 'e', 'r'};                 // for the names of the saved scores
-  const char* const MODE_LINES[] = {"the song waits", "copy it from memory", "keep up with it", ""};
+  const char* const MODE_LINES[] = {"the song waits", "copy it from memory", "keep up with it"};
   const char* const MODE_HOW[] = {
     "roll to the bright key. no hurry",
     "watch, then copy it. 3 strikes = out",
@@ -546,7 +547,7 @@ namespace music {
   // ---- choosing, and the opening card ----
   LongList songList;
 
-  const char* describeMode(int item) { return MODE_LINES[item]; }
+  const char* describeMode(int item) { return item < 3 ? MODE_LINES[MENU_MODES[item]] : ""; }
   const char* describeSong(int place) {
     static char text[26];
     int i = songList.itemAt(place);
@@ -564,10 +565,10 @@ namespace music {
   }
 
   void tickChooseMode(uint32_t now) {
-    int picked = listMenu(now, "MUSIC", MODE_NAMES, nullptr, describeMode);
+    int picked = listMenu(now, "MUSIC", MENU_NAMES, nullptr, describeMode);
     if (picked == 3) goScreen(GAMES_MENU);
     else if (picked >= 0) {
-      mode = (Mode)picked;
+      mode = MENU_MODES[picked];
       songList.page = 0;
       chooseSong(now);
     }

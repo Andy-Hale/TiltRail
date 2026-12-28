@@ -314,7 +314,7 @@ bool openSync() {
 }
 
 bool sendNow() {
-  return pick(2, 4, [] { return scoreSync::phase == scoreSync::DONE; });
+  return pick(SYN_SEND, SYN_N, [] { return scoreSync::phase == scoreSync::DONE; });
 }
 
 bool backToList() {
@@ -334,7 +334,7 @@ std::string signedText(const char* tag, const char* scores) {
 
 // does the list show this text when the ball is on that item?
 bool itemSays(int item, const char* text) {
-  goTo(itemCenter(item, 4));
+  goTo(itemCenter(item, SYN_N));
   run(900);
   return drew(text);
 }
@@ -355,15 +355,15 @@ SCENARIO(score_sync) {
   check(openSync(), "Settings > Online > Score Sync");
   run(1300);
   snap("score sync: off");
-  check(drew("SCORE SYNC") && itemSays(0, "Sync: Off") && itemSays(1, "Tag: (none)") && itemSays(3, "< Back") &&
-            itemSays(2, "Send Now"),
+  check(drew("SCORE SYNC") && itemSays(SYN_SWITCH, "Sync: Off") && itemSays(SYN_TAG, "Tag: (none)") &&
+            itemSays(SYN_BACK, "< Back") && itemSays(SYN_SEND, "Send Now"),
         "the screen's items");
   check(sendNow(), "Send Now while off");
   check(drew("SYNC IS OFF") && world::posts == 0, "says it is off, and sends nothing");
   check(backToList(), "and goes back to the list");
 
   // ---- turning it on asks for a tag first
-  check(pick(0, 4, [] { return isOpen(TEXT_ENTRY); }), "Sync, with no tag yet, opens the tag entry");
+  check(pick(SYN_SWITCH, SYN_N, [] { return isOpen(TEXT_ENTRY); }), "Sync, with no tag yet, opens the tag entry");
   run(1300);
   snap("tag entry");
   check(drew("tag: _") && textEntry::lettersOnly, "the entry screen asks for a tag");
@@ -371,7 +371,7 @@ SCENARIO(score_sync) {
   check(nameDone([] { return isOpen(SCORE_SYNC); }), "DONE with one letter goes back");
   check(!scoreSync::on && !scoreSync::tag[0] && world::syncKeysMade == 0, "and nothing is turned on");
   run(1300);
-  check(pick(0, 4, [] { return isOpen(TEXT_ENTRY); }), "Sync again");
+  check(pick(SYN_SWITCH, SYN_N, [] { return isOpen(TEXT_ENTRY); }), "Sync again");
   run(1300);
   check(nameType('A'), "A");
   check(nameType('J'), "J");
@@ -396,7 +396,7 @@ SCENARIO(score_sync) {
   check(world::posts == 0, "nothing is sent until the menu comes back or Send Now is picked");
   run(1300);
   snap("score sync: on");
-  check(itemSays(0, "Sync: On") && itemSays(1, "Tag: AJH"), "the list shows On and the tag");
+  check(itemSays(SYN_SWITCH, "Sync: On") && itemSays(SYN_TAG, "Tag: AJH"), "the list shows On and the tag");
 
   // ---- Send Now: one waiting score
   check(sendNow(), "Send Now");
@@ -534,7 +534,7 @@ SCENARIO(score_sync) {
   check(!scoreSync::tagIsNew && !scoreSync::anyWaiting() && world::nvs["sync"]["tagd"] == "0", "then nothing waits");
   check(backToList(), "back to the list");
   run(1300);
-  check(itemSays(1, "Tag: ZED"), "the list shows the new tag");
+  check(itemSays(SYN_TAG, "Tag: ZED"), "the list shows the new tag");
 
   // ---- restart: everything is still there, and no second key is made
   scoreSync::on = false;
@@ -549,7 +549,7 @@ SCENARIO(score_sync) {
   check(scoreSync::makeKey() && world::syncKeysMade == 1, "the key pair is made only once");
 
   // ---- off again
-  check(pick(0, 4, [] { return !scoreSync::on; }), "Sync turns it off");
+  check(pick(SYN_SWITCH, SYN_N, [] { return !scoreSync::on; }), "Sync turns it off");
   check(world::nvs["sync"]["on"] == "0", "saved");
   saveBestScore("recall", 12);
   goScreen(MAIN_MENU);
@@ -573,7 +573,7 @@ int wantGame = 0;
 
 bool rollToGame(int g) {  // roll there and let the ball settle
   wantGame = g;
-  goTo(itemCenter(g, 11));
+  goTo(itemCenter(leaderboard::placeOf(g), 11));
   bool ok = runUntil([] { return leaderboard::board == wantGame; }, 6000);
   run(700);
   return ok && leaderboard::board == g;
@@ -628,6 +628,10 @@ SCENARIO(leaderboard) {
   check(runUntil([] { return leaderboard::phase == leaderboard::SHOWING; }, 3000) &&
             strstr(world::lastUrl.c_str(), "TiltRail-scores/main/docs/scores.json"),
         "it reads scores.json from the scores repo");
+  run(400);
+  check(leaderboard::board == 0 || leaderboard::board == 1,
+        "it opens on Lumen Chase or Lava: the ball rests where \"Leaderboard\" was in the main menu");
+  check(rollToGame(4), "roll to game 4, at the left end");
   forgetTexts("Leaderboard");
   check(rollToGame(0), "roll to game 0");
   snap("leaderboard: Lumen Chase");
