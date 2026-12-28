@@ -46,17 +46,17 @@ There's no camera and no row of sensors watching the ball: the 3D-printed rails 
 An E2 is a big project. Check these first:
 
 - **A large printer that prints two materials at once.** The rail module is one print: conductive PLA rails inside a PLA or HTPLA body. The rail module, the body and the pan each need a bed of about 300 × 290 mm. Most hobby printers are 256 mm or smaller. The other parts fit on about 250 × 250 mm.
-- **A battery spot welder, or a ready-wired pack.** The battery pack is spot-welded, so no soldering iron ever touches the cell. No welder? A protected pack with its wires already attached is the other way: see [No spot welder?](hardware/G2/README.md#no-spot-welder) That pack has not been tried in an E2 yet.
+- **A battery pack.** The E2 uses a ready-made, protected 21700 pack with its wires already attached. You solder an XT30 plug onto it: see [Battery](hardware/E2/README.md#battery). If you have a battery spot welder, you can [weld the pack yourself](hardware/E2/README.md#option-weld-the-pack-yourself) instead.
 - **A board order.** JLCPCB makes and assembles the board. Delivered to Oregon in November 2026, 5 boards cost about $391 ($78 each) and 10 about $527 ($53 each). Sharing an order with friends or your makerspace saves a lot ([prices](hardware/pcb/jlcpcb/ORDERING.md#5-what-it-should-cost)).
 - **Time.** About 58 hours of printing in five jobs, at slow settings, and hands-on work spread over at least two days, for glue to cure.
-- **Skills.** Soldering small wires, pressing in heat-set inserts, crimping JST connectors and spot welding.
-- **Battery care.** Build the pack on a non-flammable surface, and never charge a damaged or swollen cell.
+- **Skills.** Soldering small wires, pressing in heat-set inserts and crimping JST connectors.
+- **Battery care.** Work on the pack on a non-flammable surface, away from metal, and never charge a damaged or swollen cell.
 
 ## Build an E2
 
 1. **Order the board.** Follow [`hardware/pcb/jlcpcb/ORDERING.md`](hardware/pcb/jlcpcb/ORDERING.md).
 2. **Print the parts and buy the rest.** See [`hardware/E2/README.md`](hardware/E2/README.md) and the parts list: [`BOM.md`](hardware/E2/BOM.md), or [`BOM.xlsx`](hardware/E2/BOM.xlsx) as a spreadsheet.
-3. **Assemble it.** The E2 assembly guide is not published yet. Until then, the [G2 assembly guide](https://andy-hale.github.io/TiltRail/g2-assembly/) shows the parts the two share: the battery pack, the rail module, the end blocks and the handles. The E2's hull, speaker and wire lengths are different.
+3. **Assemble it.** The E2 assembly guide is not published yet. Until then, the [G2 assembly guide](https://andy-hale.github.io/TiltRail/g2-assembly/) shows the parts the two share: the rail module, the end blocks and the handles. The E2's hull, speaker, battery and wire lengths are different.
 4. **Load the firmware.** The settings are below.
 
 ## Firmware
