@@ -13,7 +13,7 @@ double noteCenter() { return keyCenter(music::keyOf(music::song->notes[music::no
 
 bool openMusic(int mode, int song) {
   if (!openGame(MUSIC)) return false;
-  if (!pick(mode, 4, [] { return music::phase == music::CHOOSE_SONG; })) return false;
+  if (!pick(modePlace(mode), 4, [] { return music::phase == music::CHOOSE_SONG; })) return false;
   if (song < 4) return pick(song, 6, [] { return music::phase == music::INTRO; });
   if (!pick(4, 6, [] { return music::songList.page == 1; })) return false;  // More Songs
   run(1300);
@@ -117,7 +117,7 @@ SCENARIO(music_echo) {
 SCENARIO(echo_timeout) {
   bootCalibrated(21);
   check(openGame(MUSIC), "Music opens");
-  check(pick(1, 4, [] { return music::phase == music::CHOOSE_SONG; }), "Echo");
+  check(pick(modePlace(music::ECHO), 4, [] { return music::phase == music::CHOOSE_SONG; }), "Echo");
   check(pick(0, 6, [] { return music::phase == music::INTRO; }), "Hot Cross Buns");
   perLoop = [] {
     if (music::phase != music::ECHO_REPEAT) return;

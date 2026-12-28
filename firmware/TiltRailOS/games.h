@@ -1,7 +1,8 @@
 // The games, in the order of the Games menu.
 //
 // To add one: write its file (game_rainbow_play.h is the shortest example), include it here and
-// give it a line in GAMES. The first four are on the menu's first page.
+// give it a line in GAMES. The first four are on the menu's first page, from left to right, and the
+// others on "More Games". menus.h tells how the order of a menu is chosen.
 #pragma once
 #include "game_lumen_chase.h"
 #include "game_lava.h"
@@ -23,10 +24,10 @@ const Game GAMES[] = {
   {LAVA,         ONE_PLAYER,  lava::eraseBest},
   {RECALL,       ONE_PLAYER,  recall::eraseBest},
   {SUMMIT_PUTT,  ONE_PLAYER,  summitPutt::eraseBest},
-  {MUSIC,        ONE_PLAYER,  music::eraseBests},
-  {TRACER,       TWO_PLAYERS, tracer::eraseBest},
   {QUICK_DRAW,   TWO_PLAYERS, nullptr},
-  {RAINBOW_PLAY, ANY_PLAYERS, nullptr},
+  {TRACER,       TWO_PLAYERS, tracer::eraseBest},
+  {MUSIC,        ONE_PLAYER,  music::eraseBests},
+  {RAINBOW_PLAY, ANY_PLAYERS, nullptr},            // under the ball when "More Games" opens
 };
 const int GAME_COUNT = sizeof GAMES / sizeof GAMES[0];
 

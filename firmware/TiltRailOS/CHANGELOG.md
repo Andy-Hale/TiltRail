@@ -1,5 +1,25 @@
 # Changes
 
+## v9.3.1
+
+**Menus**
+
+- A menu now opens with its most used item under the ball. The ball still rests where the menu's name was in the menu before, so the usual pick needs no move. The next most used items are the nearest ones.
+  - Settings opens on Tools, and Tools on Rail Check.
+  - Online opens on Check Update, Score Sync on Send Now, Device on Rear Strip, Device Name on Type Custom, More Games on Rainbow Play.
+  - The Leaderboard opens on Lumen Chase or Lava.
+- The new orders, from left to right:
+  - Settings: Device · Online · Brightness · Tools · Volume
+  - Tools: Reset Scores · Undo Calibrate · Calibrate · Rail Check · Contact Meter
+  - Online: Score Sync · Check Update · WiFi Status · WiFi Setup
+  - Score Sync: Send Now · Tag · Sync
+  - Device: Rear Strip · Device Name · Ship Mode
+  - Device Name: Keep Current · Type Custom · Random Name
+  - More Games: Quick Draw · Tracer · Music · Rainbow Play
+  - Music: Rhythm · Play Along · Echo
+  - Leaderboard: Tracer · Summit Putt · Recall · Lava · Lumen Chase, then the six songs
+- "< Back" is still the last item of every menu, at the right end. Lists of letters, numbers and levels keep their order.
+
 ## v9.3.0
 
 **New**

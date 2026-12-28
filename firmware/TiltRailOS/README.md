@@ -70,6 +70,7 @@ Most numbers worth changing are at the top of their file, with their unit. A few
 | How long a game of Lumen Chase takes | `GAME_MS` in `game_lumen_chase.h` |
 | The songs | The notes at the top of `game_music.h` |
 | How long to hold the ball to pick something | `PICK_MS` in `list_menu.h` |
+| The order of a menu | The lists in `menus.h`. Its first lines tell how an order is chosen. The games are in `GAMES` in `games.h` |
 | When the device falls asleep | `IDLE_MS` in `auto_sleep.h` |
 | How bright the steps of Brightness are | `VALUES` in `menus.h`. (`leds.h` keeps them within what the 5 V supply can give) |
 | How loud the steps of Volume are | `VOLUME_LEVEL` in `sound_speaker.h`, `PULSE_WIDTH` in `sound_buzzer.h` |

@@ -132,9 +132,19 @@ bool pick(int item, int count, const std::function<bool()>& opened, uint32_t lim
   return picked;
 }
 
+// The places of the items in each menu, from left to right, and how many there are.
 const int SET_IN_MAIN = 2;
-enum { SET_BRIGHT, SET_VOLUME, SET_ONLINE, SET_DEVICE, SET_TOOLS, SET_BACK, SET_N };
-enum { ONL_WIFI, ONL_STATUS, ONL_UPDATE, ONL_SYNC };
+enum { SET_DEVICE, SET_ONLINE, SET_BRIGHT, SET_TOOLS, SET_VOLUME, SET_BACK, SET_N };
+enum { ONL_SYNC, ONL_UPDATE, ONL_STATUS, ONL_WIFI, ONL_BACK, ONL_N };
+enum { TOOL_RESET, TOOL_UNDO, TOOL_CALIBRATE, TOOL_CHECK, TOOL_METER, TOOL_BACK, TOOL_N };
+enum { DVC_REAR, DVC_NAME, DVC_SHIP, DVC_BACK, DVC_N };
+enum { NAME_KEEP, NAME_CUSTOM, NAME_RANDOM, NAME_BACK, NAME_N };
+enum { SYN_SEND, SYN_TAG, SYN_SWITCH, SYN_BACK, SYN_N };
+int modePlace(int mode) {                                // of a way to play Music, in its menu
+  int place = 0;
+  while (place < 3 && music::MENU_MODES[place] != mode) place++;
+  return place;
+}
 const int N_GAMES = 6;                                   // the items on the first page of the Games menu
 
 int itemsOnPage(const LongList& list) {                  // with "More" and "< Back"
@@ -145,7 +155,7 @@ int itemsOnPage(const LongList& list) {                  // with "More" and "< B
 
 bool openOnline(int item, const std::function<bool()>& opened) {       // from Settings or from Online
   if (isOpen(SETTINGS_MENU) && !pick(SET_ONLINE, SET_N, [] { return isOpen(ONLINE_MENU); })) return false;
-  return pick(item, 5, opened);
+  return pick(item, ONL_N, opened);
 }
 bool openGame(const Screen& game) {
   int number = 0;

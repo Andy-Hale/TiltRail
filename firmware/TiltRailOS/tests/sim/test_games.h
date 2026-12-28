@@ -426,7 +426,7 @@ SCENARIO(recall) {
   run(300);
   check(pick(2, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings");
   check(pick(SET_TOOLS, SET_N, [] { return isOpen(TOOLS_MENU); }), "Tools");
-  check(pick(4, 6, [] { return isOpen(RESET_SCORES_MENU); }), "Reset Scores");
+  check(pick(TOOL_RESET, TOOL_N, [] { return isOpen(RESET_SCORES_MENU); }), "Reset Scores");
   check(pick(2, 6, [] { return isOpen(CONFIRM); }), "Recall -> the guard");
   perLoop = confirmReader;
   check(runUntil([] { return !isOpen(CONFIRM); }, 40000), "confirmed");

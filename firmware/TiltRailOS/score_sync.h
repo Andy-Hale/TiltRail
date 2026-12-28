@@ -301,19 +301,19 @@ namespace scoreSync {
   }
 
   void tickMenu(uint32_t now) {
-    char first[20], second[20];
-    snprintf(first, sizeof first, "Sync: %s", on ? "On" : "Off");
-    snprintf(second, sizeof second, "Tag: %s", tag[0] ? tag : "(none)");
-    const char* const ITEMS[] = {first, second, "Send Now", "< Back"};
+    char syncText[20], tagText[20];
+    snprintf(syncText, sizeof syncText, "Sync: %s", on ? "On" : "Off");
+    snprintf(tagText, sizeof tagText, "Tag: %s", tag[0] ? tag : "(none)");
+    const char* const ITEMS[] = {"Send Now", tagText, syncText, "< Back"};
     switch (listMenu(now, "SCORE SYNC", ITEMS)) {
-      case 0: switchOnOrOff(); break;
-      case 1: askForText("tag", 3, true, useTag); break;
-      case 2:
+      case 0:
         if (!on) done("SYNC IS OFF", "turn it on first");
         else if (!wifiConnected()) done("NO WIFI", "run WiFi Setup first");
         else if (!anyWaiting()) done("NOTHING NEW", "your best scores are already sent");
         else startSending();
         break;
+      case 1: askForText("tag", 3, true, useTag); break;
+      case 2: switchOnOrOff(); break;
       case 3: goScreen(ONLINE_MENU); break;
     }
   }

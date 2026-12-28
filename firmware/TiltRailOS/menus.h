@@ -1,10 +1,15 @@
-// The menus.
+// The menus, each from left to right on the rail.
 //
 //   Main       Games · Leaderboard · Settings · About
-//   Settings   Brightness · Volume · Online · Device · Tools
-//   Online     WiFi Setup · WiFi Status · Check Update · Score Sync
-//   Device     Device Name · Rear Strip · Ship Mode
-//   Tools      Calibrate · Rail Check · Contact Meter · Undo Calibrate · Reset Scores
+//   Settings   Device · Online · Brightness · Tools · Volume
+//   Online     Score Sync · Check Update · WiFi Status · WiFi Setup
+//   Device     Rear Strip · Device Name · Ship Mode
+//   Tools      Reset Scores · Undo Calibrate · Calibrate · Rail Check · Contact Meter
+//
+// The order of a menu: when it opens, the ball still rests where its name was in the menu before.
+// The item that is picked most often is at that place, so that it needs no move. The next ones are
+// the nearest to it. "< Back" is always the last item, at the right end. Lists of letters, numbers
+// and levels keep their natural order.
 //
 // The Games menu is made from the list in games.h. Lifting the ball off the rails for 4 seconds
 // leads back to the main menu from anywhere.
@@ -93,12 +98,12 @@ const Screen VOLUME_MENU = {"Volume", volumeMenu::enter, volumeMenu::tick, apply
 
 namespace onlineMenu {
   void tick(uint32_t now) {
-    static const char* const ITEMS[] = {"WiFi Setup", "WiFi Status", "Check Update", "Score Sync", "< Back"};
+    static const char* const ITEMS[] = {"Score Sync", "Check Update", "WiFi Status", "WiFi Setup", "< Back"};
     switch (listMenu(now, "ONLINE", ITEMS)) {
-      case 0: goScreen(WIFI_SETUP); break;
-      case 1: goScreen(WIFI_STATUS); break;
-      case 2: goScreen(CHECK_UPDATE); break;
-      case 3: goScreen(SCORE_SYNC); break;
+      case 0: goScreen(SCORE_SYNC); break;
+      case 1: goScreen(CHECK_UPDATE); break;
+      case 2: goScreen(WIFI_STATUS); break;
+      case 3: goScreen(WIFI_SETUP); break;
       case 4: goScreen(SETTINGS_MENU); break;
     }
   }
@@ -107,13 +112,13 @@ const Screen ONLINE_MENU = {"Online", nullptr, onlineMenu::tick};
 
 namespace settingsMenu {
   void tick(uint32_t now) {
-    static const char* const ITEMS[] = {"Brightness", "Volume", "Online", "Device", "Tools", "< Back"};
+    static const char* const ITEMS[] = {"Device", "Online", "Brightness", "Tools", "Volume", "< Back"};
     switch (listMenu(now, "SETTINGS", ITEMS)) {
-      case 0: goScreen(BRIGHTNESS_MENU); break;
-      case 1: goScreen(VOLUME_MENU); break;
-      case 2: goScreen(ONLINE_MENU); break;
-      case 3: goScreen(DEVICE_MENU); break;
-      case 4: goScreen(TOOLS_MENU); break;
+      case 0: goScreen(DEVICE_MENU); break;
+      case 1: goScreen(ONLINE_MENU); break;
+      case 2: goScreen(BRIGHTNESS_MENU); break;
+      case 3: goScreen(TOOLS_MENU); break;
+      case 4: goScreen(VOLUME_MENU); break;
       case 5: goScreen(MAIN_MENU); break;
     }
   }
@@ -138,14 +143,14 @@ namespace deviceNameMenu {
   }
 
   void tick(uint32_t now) {
-    static const char* const ITEMS[] = {"Random Name", "Type Custom", "Keep Current", "< Back"};
+    static const char* const ITEMS[] = {"Keep Current", "Type Custom", "Random Name", "< Back"};
     switch (listMenu(now, settings.name, ITEMS)) {
-      case 0:
+      case 1: askForText("name", sizeof settings.name - 1, false, useTyped); break;
+      case 2:
         snprintf(settings.name, sizeof settings.name, "%s-%s", FIRST[random(0, 12)], SECOND[random(0, 12)]);
         saveSettings();
         break;
-      case 1: askForText("name", sizeof settings.name - 1, false, useTyped); break;
-      case 2:
+      case 0:
       case 3: goScreen(DEVICE_MENU); break;
     }
   }
@@ -170,10 +175,10 @@ const Screen REAR_STRIP_MENU = {"Rear Strip", nullptr, rearStripMenu::tick};
 
 namespace deviceMenu {
   void tick(uint32_t now) {
-    static const char* const ITEMS[] = {"Device Name", "Rear Strip", "Ship Mode", "< Back"};
+    static const char* const ITEMS[] = {"Rear Strip", "Device Name", "Ship Mode", "< Back"};
     switch (listMenu(now, "DEVICE", ITEMS)) {
-      case 0: goScreen(DEVICE_NAME_MENU); break;
-      case 1: goScreen(REAR_STRIP_MENU); break;
+      case 0: goScreen(REAR_STRIP_MENU); break;
+      case 1: goScreen(DEVICE_NAME_MENU); break;
       case 2: goScreen(SHIP_MODE); break;
       case 3: goScreen(SETTINGS_MENU); break;
     }
@@ -234,14 +239,14 @@ namespace toolsMenu {
 
   void tick(uint32_t now) {
     static const char* const ITEMS[] = {
-      "Calibrate", "Rail Check", "Contact Meter", "Undo Calibrate", "Reset Scores", "< Back"
+      "Reset Scores", "Undo Calibrate", "Calibrate", "Rail Check", "Contact Meter", "< Back"
     };
     switch (listMenu(now, "TOOLS", ITEMS)) {
-      case 0: openCalibrate(false, TOOLS_MENU); break;
-      case 1: goScreen(RAIL_CHECK); break;
-      case 2: goScreen(CONTACT_METER); break;
-      case 3: askForUndo(); break;
-      case 4: goScreen(RESET_SCORES_MENU); break;
+      case 0: goScreen(RESET_SCORES_MENU); break;
+      case 1: askForUndo(); break;
+      case 2: openCalibrate(false, TOOLS_MENU); break;
+      case 3: goScreen(RAIL_CHECK); break;
+      case 4: goScreen(CONTACT_METER); break;
       case 5: goScreen(SETTINGS_MENU); break;
     }
   }

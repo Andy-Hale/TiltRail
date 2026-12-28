@@ -217,14 +217,14 @@ SCENARIO(calibrate_from_tools) {
   toMenuWithBall(30);
   check(pick(2, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings");
   check(pick(SET_TOOLS, SET_N, [] { return isOpen(TOOLS_MENU); }), "Tools");
-  check(pick(0, 6, [] { return isOpen(CALIBRATE); }), "Calibrate");
+  check(pick(TOOL_CALIBRATE, TOOL_N, [] { return isOpen(CALIBRATE); }), "Calibrate");
   check(!calibrate::required, "optional kind");
   float before = rails::slot[0].left;
   check(doCalibration(false), "saved from Tools");
   check(isOpen(TOOLS_MENU), "returns to Tools");
   check(rails::canUndo() && std::fabs(rails::slot[0].oldLeft - before) < 0.5f, "the one before is kept for Undo");
   // Undo Calibrate
-  check(pick(3, 6, [] { return isOpen(CONFIRM); }), "Undo Calibrate asks first");
+  check(pick(TOOL_UNDO, TOOL_N, [] { return isOpen(CONFIRM); }), "Undo Calibrate asks first");
   run(400);
   snap("undo calibrate: are you sure");
   goTo(confirm::yesPlace);
@@ -455,7 +455,7 @@ SCENARIO(dirty_rails) {
 }
 
 void runRailCheck(double dirt) {
-  check(pick(1, 6, [] { return isOpen(RAIL_CHECK); }), "Rail Check");
+  check(pick(TOOL_CHECK, TOOL_N, [] { return isOpen(RAIL_CHECK); }), "Rail Check");
   world::rail.dirt = dirt;
   perLoop = [] {
     using namespace railCheck;
@@ -497,7 +497,7 @@ SCENARIO(contact_tools) {
         "and prints the score on the console");
   check(runUntil([] { return isOpen(TOOLS_MENU); }, 17000), "back in Tools");
   // the Contact Meter
-  check(pick(2, 6, [] { return isOpen(CONTACT_METER); }), "Contact Meter opens");
+  check(pick(TOOL_METER, TOOL_N, [] { return isOpen(CONTACT_METER); }), "Contact Meter opens");
   run(600);
   snap("contact meter: before rolling");
   for (int k = 0; k < 4; k++) {
@@ -547,7 +547,7 @@ SCENARIO(rail_check) {
   runUntil([] { return present && isOpen(MAIN_MENU); }, 2000);
   check(pick(2, 4, [] { return isOpen(SETTINGS_MENU); }), "Settings");
   check(pick(SET_TOOLS, SET_N, [] { return isOpen(TOOLS_MENU); }), "Tools");
-  check(pick(1, 6, [] { return isOpen(RAIL_CHECK); }), "Rail Check");
+  check(pick(TOOL_CHECK, TOOL_N, [] { return isOpen(RAIL_CHECK); }), "Rail Check");
   run(800);
   snap("rail check: intro");
   perLoop = [] {

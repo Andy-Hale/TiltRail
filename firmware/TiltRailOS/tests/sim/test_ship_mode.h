@@ -18,7 +18,7 @@ void openShipMode() {
             pick(SET_DEVICE, SET_N, [] { return isOpen(DEVICE_MENU); }),
         "Settings > Device");
   run(1300);
-  check(pick(2, 4, [] { return isOpen(SHIP_MODE); }), "Ship Mode");
+  check(pick(DVC_SHIP, DVC_N, [] { return isOpen(SHIP_MODE); }), "Ship Mode");
 }
 
 void sayYes() {  // the guard, as somebody who can read

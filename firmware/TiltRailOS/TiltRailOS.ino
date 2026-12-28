@@ -22,7 +22,7 @@
 #endif
 
 #define OS_NAME "TiltRail OS"
-#define FW_NUMBER "v9.3.0"                    // Check Update compares it with the newest release
+#define FW_NUMBER "v9.3.1"                    // Check Update compares it with the newest release
 #if DEVICE == DEV_E2
 #define FW_VERSION FW_NUMBER " E2"
 #define FW_DEVICE "e2"                        // and takes this device's file from it
